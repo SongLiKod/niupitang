@@ -29,10 +29,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 data class EditorUiState(
-    val task: Task = Task(title = "", startDate = LocalDate.now()),
+    val task: Task = Task(
+        title = "",
+        startDate = LocalDate.now(),
+        triggerHour = LocalTime.now().hour,
+        triggerMinute = LocalTime.now().minute,
+    ),
     val settings: AppSettings = AppSettings(),
     val installedApps: List<InstalledApp> = emptyList(),
     val presets: List<LocationPreset> = emptyList(),
@@ -96,13 +102,19 @@ class TaskEditorViewModel @Inject constructor(
             if (!isNew) {
                 taskRepository.get(taskId)?.let { form.value = it }
             } else {
+                val now = LocalTime.now()
+                // 默认顺延到下一分钟，避免保存时当前分钟已经过去，导致任务直接排到明天。
+                val target = now.plusMinutes(1).withSecond(0).withNano(0)
+                val startDate = if (target.isBefore(now)) LocalDate.now().plusDays(1) else LocalDate.now()
                 form.value = Task(
                     title = "",
                     strengthLevel = settings.defaultStrength,
                     autoEscalate = settings.autoEscalateDefault,
                     repeatIntervalMinutes = settings.defaultRepeatIntervalMinutes,
                     snoozeMinutes = settings.defaultSnoozeMinutes,
-                    startDate = LocalDate.now(),
+                    triggerHour = target.hour,
+                    triggerMinute = target.minute,
+                    startDate = startDate,
                     state = TaskState.SCHEDULED,
                 )
             }

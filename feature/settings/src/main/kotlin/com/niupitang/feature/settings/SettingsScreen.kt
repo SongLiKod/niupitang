@@ -49,6 +49,7 @@ import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarChipFlow
 import com.niupitang.core.design.component.SugarConfirmDialog
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
@@ -140,10 +141,7 @@ fun SettingsScreen(
                 item { SugarSectionTitle("主题") }
                 item { ThemeRow(settings.themeId, settings, viewModel) }
                 item {
-                    Row(
-                        Modifier.padding(horizontal = SugarSpacing.page),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    SugarChipFlow(Modifier.padding(horizontal = SugarSpacing.page)) {
                         ThemeMode.entries.forEach { mode ->
                             SugarChip(
                                 when (mode) {
@@ -164,7 +162,7 @@ fun SettingsScreen(
                 item {
                     Column(Modifier.padding(horizontal = SugarSpacing.page)) {
                         Text("新建任务默认等级", color = colors.ink2, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SugarChipFlow {
                             StrengthLevel.entries.forEach { level ->
                                 SugarChip(level.label, settings.defaultStrength == level) {
                                     viewModel.setDefaultStrength(level)
@@ -173,7 +171,7 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("默认催办间隔", color = colors.ink2, fontSize = 12.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SugarChipFlow {
                             listOf(1, 3, 5, 10, 15, 30).forEach { minutes ->
                                 SugarChip("$minutes 分", settings.defaultRepeatIntervalMinutes == minutes) {
                                     viewModel.update { it.copy(defaultRepeatIntervalMinutes = minutes) }

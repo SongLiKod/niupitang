@@ -1,12 +1,14 @@
 package com.niupitang.feature.log
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,8 +43,6 @@ import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.ReminderLog
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -125,44 +125,90 @@ private fun Metric(label: String, value: String, color: androidx.compose.ui.grap
 @Composable
 private fun HeatmapCard(heat: List<DayHeat>) {
     val colors = LocalSugarColors.current
-    val formatter = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
+    val today = LocalDate.now()
+    val start = heat.firstOrNull()?.date
+    val end = heat.lastOrNull()?.date
+    val range = if (start != null && end != null) {
+        "${start.monthValue}月${start.dayOfMonth}日 – ${end.monthValue}月${end.dayOfMonth}日"
+    } else {
+        ""
+    }
     SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
-        Text("日历热力 · 最近 5 周", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("日历热力", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
+                Text("最近 5 周 · $range", color = colors.ink2, fontSize = 11.sp)
+            }
+            Text(
+                "共 ${heat.sumOf { it.fires }} 次",
+                style = SugarText.mono.copy(fontSize = 12.sp),
+                color = colors.ink2,
+            )
+        }
         Spacer(Modifier.height(10.dp))
-        val weeks = heat.chunked(7)
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            weeks.forEach { week ->
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    week.forEach { day -> HeatCell(day) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                Text(
+                    label,
+                    color = colors.ink2,
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        heat.chunked(7).forEachIndexed { weekIndex, week ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = if (weekIndex == 0) 0.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                week.forEach { day ->
+                    HeatCell(day, today, Modifier.weight(1f))
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            "颜色越深，触发越多；竹青点表示当天至少完成过一次。",
+            "颜色越深，触发越多；竹青点表示当天至少完成过一次，描边是今天。",
             color = colors.ink2,
             fontSize = 11.sp,
+            lineHeight = 16.sp,
         )
     }
 }
 
 @Composable
-private fun HeatCell(day: DayHeat) {
+private fun HeatCell(day: DayHeat, today: LocalDate, modifier: Modifier = Modifier) {
     val colors = LocalSugarColors.current
+    val future = day.date.isAfter(today)
     val intensity = (day.fires / 6f).coerceIn(0f, 1f)
     val base = if (day.completes > 0) colors.success else colors.caramel
+    val shape = RoundedCornerShape(7.dp)
+    val background = when {
+        future -> colors.surface2.copy(alpha = 0.45f)
+        day.fires == 0 -> colors.surface2
+        else -> base.copy(alpha = 0.20f + intensity * 0.75f)
+    }
     Box(
-        Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(
-                if (day.fires == 0) colors.surface2 else base.copy(alpha = 0.20f + intensity * 0.75f)
+        modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(background)
+            .then(
+                if (day.date == today) Modifier.border(1.5.dp, colors.ink, shape) else Modifier
             ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             day.date.dayOfMonth.toString(),
-            color = if (intensity > 0.55f) colors.surface else colors.ink2,
+            color = when {
+                future -> colors.ink2.copy(alpha = 0.35f)
+                intensity > 0.55f -> colors.surface
+                else -> colors.ink2
+            },
             fontSize = 10.sp,
         )
     }

@@ -6,6 +6,7 @@ import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import com.niupitang.domain.usecase.CompleteTaskUseCase
+import com.niupitang.domain.usecase.DeleteTaskUseCase
 import com.niupitang.domain.usecase.ToggleTaskEnabledUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -41,6 +42,7 @@ class TasksViewModel @Inject constructor(
     taskRepository: TaskRepository,
     private val completeTask: CompleteTaskUseCase,
     private val toggleEnabled: ToggleTaskEnabledUseCase,
+    private val deleteTask: DeleteTaskUseCase,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(TaskFilter.ALL)
@@ -68,4 +70,5 @@ class TasksViewModel @Inject constructor(
     fun setFilter(value: TaskFilter) { filter.value = value }
     fun complete(task: Task) { viewModelScope.launch { completeTask(task.id) } }
     fun toggle(task: Task) { viewModelScope.launch { toggleEnabled(task.id) } }
+    fun delete(task: Task) { viewModelScope.launch { deleteTask(task.id) } }
 }

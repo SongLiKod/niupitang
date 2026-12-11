@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
 data class DayHeat(val date: LocalDate, val fires: Int, val completes: Int)
@@ -45,7 +47,11 @@ class LogViewModel @Inject constructor(
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val taskMap = tasks.associateBy { it.id }
-        val last35 = (34 downTo 0).map { today.minusDays(it.toLong()) }
+        // 以本周一为最后一列，向前补齐 5 个自然周，保证热力格与星期对齐。
+        val lastWeekMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val heatStart = lastWeekMonday.minusWeeks(4)
+        val heatDays = (0 until 35).map { heatStart.plusDays(it.toLong()) }
+        val logsByDay = logs.groupBy { it.firedAt.atZone(zone).toLocalDate() }
         val reached = logs.count { it.expectedAt != null }
         val onTime = logs.count { it.expectedAt != null && !it.delayed }
         val completes = logs.count { it.action == ReminderAction.COMPLETE }
@@ -53,8 +59,8 @@ class LogViewModel @Inject constructor(
         val giveUps = logs.count { it.action == ReminderAction.GIVE_UP }
         val skips = logs.count { it.action == ReminderAction.SKIP }
         val resolved = completes + ignores + giveUps + skips
-        val heat = last35.map { day ->
-            val dayLogs = logs.filter { it.firedAt.atZone(zone).toLocalDate() == day }
+        val heat = heatDays.map { day ->
+            val dayLogs = logsByDay[day].orEmpty()
             DayHeat(
                 date = day,
                 fires = dayLogs.size,

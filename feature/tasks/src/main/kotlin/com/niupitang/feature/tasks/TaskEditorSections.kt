@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarChipFlow
 import com.niupitang.core.design.component.SugarIconButton
 import com.niupitang.core.design.component.SugarTextField
 import com.niupitang.core.design.icon.SugarIcons
@@ -102,7 +103,7 @@ fun WhenSection(
         }
         Spacer(Modifier.height(6.dp))
         Text("重复", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SugarChipFlow {
             RuleType.entries.forEach { type ->
                 SugarChip(
                     text = when (type) {
@@ -127,16 +128,17 @@ fun WhenSection(
             }
             RuleType.INTERVAL -> {
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SugarTextField(
-                        value = task.intervalN.toString(),
-                        onValueChange = { value ->
-                            value.toIntOrNull()?.let { n -> update { it.copy(intervalN = n.coerceIn(1, 30)) } }
-                        },
-                        label = "每 N",
-                        modifier = Modifier.width(110.dp),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    )
+                SugarTextField(
+                    value = task.intervalN.toString(),
+                    onValueChange = { value ->
+                        value.toIntOrNull()?.let { n -> update { it.copy(intervalN = n.coerceIn(1, 30)) } }
+                    },
+                    label = "每 N",
+                    modifier = Modifier.width(110.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(6.dp))
+                SugarChipFlow {
                     IntervalUnit.entries.forEach { unit ->
                         SugarChip(
                             text = when (unit) {
@@ -187,7 +189,7 @@ fun WhenSection(
         }
         Spacer(Modifier.height(8.dp))
         Text("节假日策略", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SugarChipFlow {
             listOf(
                 HolidayPolicy.IGNORE to "不区分",
                 HolidayPolicy.SKIP to "跳过节假日",
@@ -198,7 +200,7 @@ fun WhenSection(
         }
         Spacer(Modifier.height(8.dp))
         Text("预提醒", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SugarChipFlow {
             listOf(0, 5, 10, 15, 30, 60).forEach { minutes ->
                 SugarChip(
                     if (minutes == 0) "不提醒" else "提前${minutes}分",
@@ -342,7 +344,7 @@ fun NagSection(task: Task, update: ((Task) -> Task) -> Unit) {
     val colors = LocalSugarColors.current
     EditorCard(number = 4, title = "催多久") {
         Text("催办间隔", color = colors.ink2, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SugarChipFlow {
             listOf(1, 3, 5, 10, 15, 30).forEach { minutes ->
                 SugarChip("${minutes}分", task.repeatIntervalMinutes == minutes) {
                     update { it.copy(repeatIntervalMinutes = minutes) }
@@ -351,7 +353,7 @@ fun NagSection(task: Task, update: ((Task) -> Task) -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text("「稍后」默认时长", color = colors.ink2, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        SugarChipFlow {
             listOf(5, 10, 15, 30).forEach { minutes ->
                 SugarChip("${minutes}分", task.snoozeMinutes == minutes) {
                     update { it.copy(snoozeMinutes = minutes) }
@@ -412,7 +414,7 @@ fun LaunchSection(
         if (presets.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Text("绑定模拟位置（实验室）", color = colors.ink2, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SugarChipFlow {
                 SugarChip("不绑定", task.locationPresetId == null) {
                     update { it.copy(locationPresetId = null) }
                 }

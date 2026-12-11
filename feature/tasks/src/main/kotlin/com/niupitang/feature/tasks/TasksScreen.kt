@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
@@ -26,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarConfirmDialog
 import com.niupitang.core.design.component.SugarEmptyState
+import com.niupitang.core.design.component.SugarIconButton
 import com.niupitang.core.design.component.SugarLargeTitle
 import com.niupitang.core.design.component.SugarPageBackground
 import com.niupitang.core.design.component.SugarTaskCard
@@ -60,6 +68,7 @@ fun TasksScreen(
     val colors = LocalSugarColors.current
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
+    var pendingDelete by remember { mutableStateOf<Task?>(null) }
     val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
         if (navCollapsed == null) return@LaunchedEffect
@@ -78,7 +87,7 @@ fun TasksScreen(
                     SugarLargeTitle(
                         title = "全部任务",
                         scrollOffset = listState.firstVisibleItemScrollOffset,
-                        subtitle = "横滑：完成 / 暂停",
+                        subtitle = "横滑：完成 / 暂停 · 点「···」删除",
                     )
                 }
                 item {
@@ -114,6 +123,7 @@ fun TasksScreen(
                             onClick = { onOpenTask(task.id) },
                             onComplete = { viewModel.complete(task) },
                             onToggle = { viewModel.toggle(task) },
+                            onDelete = { pendingDelete = task },
                         )
                     }
                 }
@@ -122,7 +132,8 @@ fun TasksScreen(
                 onClick = onCreateTask,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = 100.dp),
+                    .navigationBarsPadding()
+                    .padding(end = 24.dp, bottom = 88.dp),
                 containerColor = colors.caramel,
                 contentColor = colors.surface,
                 shape = RoundedCornerShape(18.dp),
@@ -130,6 +141,20 @@ fun TasksScreen(
                 Icon(SugarIcons.Add, "新建任务", modifier = Modifier.size(24.dp))
             }
         }
+    }
+
+    pendingDelete?.let { task ->
+        SugarConfirmDialog(
+            title = "删掉「${task.title}」？",
+            message = "提醒记录会一起删除。这个动作不能撤回。",
+            confirmText = "删除",
+            danger = true,
+            onConfirm = {
+                pendingDelete = null
+                viewModel.delete(task)
+            },
+            onDismiss = { pendingDelete = null },
+        )
     }
 }
 
@@ -140,6 +165,7 @@ private fun SwipeableTaskRow(
     onClick: () -> Unit,
     onComplete: () -> Unit,
     onToggle: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
     val swipeState = rememberSwipeToDismissBoxState(
@@ -181,7 +207,74 @@ private fun SwipeableTaskRow(
             enableDismissFromStartToEnd = true,
             enableDismissFromEndToStart = true,
         ) {
-            SugarTaskCard(task = task, now = now, onClick = onClick)
+            SugarTaskCard(
+                task = task,
+                now = now,
+                onClick = onClick,
+                trailing = {
+                    TaskActionsMenu(
+                        task = task,
+                        onComplete = onComplete,
+                        onToggle = onToggle,
+                        onDelete = onDelete,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TaskActionsMenu(
+    task: Task,
+    onComplete: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        SugarIconButton(
+            icon = SugarIcons.More,
+            contentDescription = "更多操作",
+            onClick = { expanded = true },
+            tint = colors.ink2,
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = colors.surface,
+        ) {
+            DropdownMenuItem(
+                text = { Text("完成", color = colors.ink) },
+                leadingIcon = { Icon(SugarIcons.Check, null, tint = colors.success) },
+                onClick = {
+                    expanded = false
+                    onComplete()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (task.enabled) "暂停提醒" else "恢复提醒", color = colors.ink) },
+                leadingIcon = {
+                    Icon(
+                        if (task.enabled) SugarIcons.Pause else SugarIcons.Play,
+                        null,
+                        tint = colors.ink2,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggle()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("删除任务", color = colors.alert) },
+                leadingIcon = { Icon(SugarIcons.Delete, null, tint = colors.alert) },
+                onClick = {
+                    expanded = false
+                    onDelete()
+                },
+            )
         }
     }
 }

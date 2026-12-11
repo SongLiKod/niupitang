@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,10 +60,11 @@ fun TodayScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
+    val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
         if (navCollapsed == null) return@LaunchedEffect
         snapshotFlow {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 64.dp.value
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold
         }.distinctUntilChanged().collect { navCollapsed.value = it }
     }
     SugarPageBackground(modifier.fillMaxSize()) {
