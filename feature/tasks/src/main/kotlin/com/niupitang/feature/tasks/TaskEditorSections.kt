@@ -1,6 +1,7 @@
 package com.niupitang.feature.tasks
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -30,10 +32,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.time.LocalDate
+import java.time.YearMonth
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
 import com.niupitang.core.design.component.SugarChipFlow
@@ -47,10 +55,12 @@ import com.niupitang.domain.model.InstalledApp
 import com.niupitang.domain.model.IntervalUnit
 import com.niupitang.domain.model.LocationPreset
 import com.niupitang.domain.model.RuleType
+import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.usecase.WEEKDAYS_EVERY_DAY_MASK
 import com.niupitang.domain.usecase.WEEKDAYS_WORKDAYS_MASK
+import com.niupitang.service.alarmcore.BuiltInReminderSounds
 
 enum class DateTarget { START, END }
 
@@ -370,6 +380,63 @@ fun NagSection(task: Task, update: ((Task) -> Task) -> Unit) {
 }
 
 @Composable
+fun SoundSection(
+    taskSound: String?,
+    globalSound: String?,
+    onPick: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    EditorCard(number = 5, title = "提醒声音") {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onPick)
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (taskSound == null) "跟随全局" else "本条任务独立设置",
+                    color = colors.ink2,
+                    fontSize = 12.sp,
+                )
+                Text(taskSoundLabel(taskSound, globalSound), color = colors.ink, fontSize = 15.sp)
+            }
+            Icon(SugarIcons.Bell, "选择声音", tint = colors.caramel, modifier = Modifier.size(22.dp))
+        }
+        if (taskSound != null) {
+            TextButton(
+                onClick = onReset,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            ) {
+                Text("恢复跟随全局", color = colors.ink2, fontSize = 12.sp)
+            }
+        }
+        Text(
+            "不单独设置时，跟随「设置 → 提醒铃声」。完成播报在设置里单独开关。",
+            color = colors.ink2,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+private fun taskSoundLabel(taskSound: String?, globalSound: String?): String =
+    if (taskSound == null) {
+        "跟随全局 · ${selectionLabel(globalSound)}"
+    } else {
+        selectionLabel(taskSound)
+    }
+
+internal fun selectionLabel(value: String?): String = when {
+    value == null || value == SoundSelection.SYSTEM_DEFAULT -> "系统默认闹钟音"
+    SoundSelection.isBuiltIn(value) ->
+        "牛皮糖语音 · ${BuiltInReminderSounds.fromSelection(value)?.title ?: "已选择"}"
+    else -> "系统铃声 · 已自定义"
+}
+
+@Composable
 fun LaunchSection(
     task: Task,
     installedApps: List<InstalledApp>,
@@ -378,7 +445,7 @@ fun LaunchSection(
     onPickApp: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
-    EditorCard(number = 5, title = "拉起谁") {
+    EditorCard(number = 6, title = "拉起谁") {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -479,23 +546,37 @@ private fun WeekdayRow(mask: Int, onChange: (Int) -> Unit) {
                     Modifier
                         .size(32.dp)
                         .background(
-                            if (selected) colors.caramel.copy(alpha = 0.16f) else colors.surface2,
+                            if (selected) colors.caramel else colors.surface2,
+                            CircleShape,
+                        )
+                        .border(
+                            1.dp,
+                            if (selected) colors.caramel else colors.line,
                             CircleShape,
                         )
                         .clickable { onChange(mask xor (1 shl index)) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(name, color = if (selected) colors.caramel else colors.ink2, fontSize = 12.sp)
+                    Text(
+                        name,
+                        color = if (selected) colors.surface else colors.ink2,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { onChange(WEEKDAYS_WORKDAYS_MASK) }) {
-                Text("仅工作日", color = colors.caramel, fontSize = 12.sp)
-            }
-            TextButton(onClick = { onChange(WEEKDAYS_EVERY_DAY_MASK) }) {
-                Text("每天", color = colors.ink2, fontSize = 12.sp)
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SugarChip(
+                text = "仅工作日",
+                selected = mask == WEEKDAYS_WORKDAYS_MASK,
+                onClick = { onChange(WEEKDAYS_WORKDAYS_MASK) },
+            )
+            SugarChip(
+                text = "每天",
+                selected = mask == WEEKDAYS_EVERY_DAY_MASK,
+                onClick = { onChange(WEEKDAYS_EVERY_DAY_MASK) },
+            )
         }
     }
 }
@@ -539,37 +620,132 @@ fun TimePickerDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DatePickerDialog(
-    initial: java.time.LocalDate,
+    initial: LocalDate,
     onDismiss: () -> Unit,
-    onConfirm: (java.time.LocalDate) -> Unit,
+    onConfirm: (LocalDate) -> Unit,
 ) {
     val colors = LocalSugarColors.current
-    val state = androidx.compose.material3.rememberDatePickerState(
-        initialSelectedDateMillis = initial.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
-    )
-    Dialog(onDismissRequest = onDismiss) {
-        SugarCard {
-            Text("选择日期", style = SugarText.topTitle, color = colors.ink)
-            androidx.compose.material3.DatePicker(
-                state = state,
-                colors = androidx.compose.material3.DatePickerDefaults.colors(
-                    containerColor = colors.surface,
-                    selectedDayContainerColor = colors.caramel,
-                    selectedDayContentColor = colors.surface,
-                    todayContentColor = colors.caramel,
-                    todayDateBorderColor = colors.caramel,
-                ),
+    var selected by remember(initial) { mutableStateOf(initial) }
+    var visibleMonth by remember(initial) { mutableStateOf(YearMonth.from(initial)) }
+    val today = LocalDate.now()
+    val weekLabels = listOf("一", "二", "三", "四", "五", "六", "日")
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        SugarCard(
+            Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 380.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${visibleMonth.year}年${visibleMonth.monthValue}月",
+                    style = SugarText.topTitle.copy(fontSize = 16.sp),
+                    color = colors.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                SugarIconButton(
+                    icon = SugarIcons.Back,
+                    contentDescription = "上个月",
+                    onClick = { visibleMonth = visibleMonth.minusMonths(1) },
+                )
+                SugarIconButton(
+                    icon = SugarIcons.ChevronRight,
+                    contentDescription = "下个月",
+                    onClick = { visibleMonth = visibleMonth.plusMonths(1) },
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth()) {
+                weekLabels.forEach { label ->
+                    Text(
+                        label,
+                        color = if (label == "六" || label == "日") colors.caramel else colors.ink2,
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            CalendarMonthGrid(
+                month = visibleMonth,
+                selected = selected,
+                today = today,
+                onSelect = { selected = it },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onDismiss) { Text("取消", color = colors.ink2) }
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        onConfirm(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate())
+                TextButton(onClick = { onConfirm(selected) }) {
+                    Text("确定", color = colors.caramel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarMonthGrid(
+    month: YearMonth,
+    selected: LocalDate,
+    today: LocalDate,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    val firstDay = month.atDay(1)
+    val leadingBlanks = firstDay.dayOfWeek.value - 1
+    val daysInMonth = month.lengthOfMonth()
+    val weekCount = (leadingBlanks + daysInMonth + 6) / 7
+
+    Column(Modifier.fillMaxWidth()) {
+        repeat(weekCount) { week ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(7) { weekday ->
+                    val cellIndex = week * 7 + weekday
+                    val day = cellIndex - leadingBlanks + 1
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(38.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (day in 1..daysInMonth) {
+                            val date = month.atDay(day)
+                            val isSelected = date == selected
+                            val isToday = date == today
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) colors.caramel else Color.Transparent)
+                                    .then(
+                                        if (isToday && !isSelected) {
+                                            Modifier.border(1.dp, colors.caramel, CircleShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                    .clickable { onSelect(date) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "$day",
+                                    color = when {
+                                        isSelected -> colors.surface
+                                        isToday -> colors.caramel
+                                        weekday >= 5 -> colors.caramel
+                                        else -> colors.ink
+                                    },
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        }
                     }
-                }) { Text("确定", color = colors.caramel) }
+                }
             }
         }
     }

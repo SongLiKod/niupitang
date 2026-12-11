@@ -4,6 +4,7 @@ import com.niupitang.domain.engine.NagGate
 import com.niupitang.domain.engine.SceneDetector
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.SettingsRepository
+import com.niupitang.domain.usecase.TaskCompletionAnnouncer
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -17,6 +18,11 @@ import javax.inject.Singleton
 abstract class AlarmCoreModule {
     @Binds @Singleton
     abstract fun bindScheduler(impl: AlarmScheduler): ReminderScheduler
+
+    @Binds @Singleton
+    abstract fun bindTaskCompletionAnnouncer(
+        impl: SugarTaskCompletionAnnouncer,
+    ): TaskCompletionAnnouncer
 
     companion object {
         @Provides @Singleton

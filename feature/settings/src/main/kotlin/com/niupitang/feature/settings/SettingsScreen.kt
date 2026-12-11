@@ -1,7 +1,10 @@
 package com.niupitang.feature.settings
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +59,9 @@ import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
 import com.niupitang.core.design.component.SugarSectionTitle
 import com.niupitang.core.design.component.SugarSettingRow
+import com.niupitang.core.design.component.SugarSoundOption
+import com.niupitang.core.design.component.SugarSoundPickerDialog
+import com.niupitang.core.design.component.SugarSoundPickerKeys
 import com.niupitang.core.design.component.SugarTextField
 import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.icon.SugarIcons
@@ -70,9 +76,11 @@ import com.niupitang.core.design.theme.ThemeDeriver
 import com.niupitang.core.design.theme.contrastRatio
 import com.niupitang.core.design.theme.parseArgbOrNull
 import com.niupitang.core.design.theme.toArgbLong
+import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
 import com.niupitang.domain.model.ThemeMode
+import com.niupitang.service.alarmcore.BuiltInReminderSounds
 
 @Composable
 fun SettingsScreen(
@@ -89,6 +97,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     var quietTarget by remember { mutableStateOf<Int?>(null) }
     var confirmDowngrade by remember { mutableStateOf(false) }
+    var soundPickerOpen by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -102,9 +111,13 @@ fun SettingsScreen(
     val ringtoneLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         @Suppress("DEPRECATION")
-        val uri = result.data?.getParcelableExtra<android.net.Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-        viewModel.update { it.copy(soundUri = uri?.toString()) }
+        val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        viewModel.update {
+            it.copy(soundUri = uri?.takeIf { picked -> picked != defaultUri }?.toString())
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -227,19 +240,28 @@ fun SettingsScreen(
                 item {
                     SugarSettingRow(
                         title = "提醒铃声",
-                        subtitle = if (settings.soundUri == null) "系统默认闹钟音" else "已自定义",
+                        subtitle = soundSubtitle(settings.soundUri),
                         icon = SugarIcons.Bell,
-                        onClick = {
-                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                putExtra(
-                                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                                    settings.soundUri?.let(android.net.Uri::parse),
-                                )
-                            }
-                            ringtoneLauncher.launch(intent)
+                        onClick = { soundPickerOpen = true },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "完成播报",
+                        subtitle = if (settings.completionSoundEnabled) {
+                            "完成时播报「完成啦，糖化了」"
+                        } else {
+                            "已关闭；完成时不出声"
+                        },
+                        icon = SugarIcons.Check,
+                        trailing = {
+                            Switch(
+                                checked = settings.completionSoundEnabled,
+                                onCheckedChange = { checked ->
+                                    viewModel.update { it.copy(completionSoundEnabled = checked) }
+                                },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
                         },
                     )
                 }
@@ -406,6 +428,87 @@ fun SettingsScreen(
             onDismiss = { confirmDowngrade = false },
         )
     }
+    if (soundPickerOpen) {
+        SugarSoundPickerDialog(
+            title = "提醒声音",
+            subtitle = "系统默认，或挑一条牛皮糖语音；播放时走闹钟音量。",
+            selectedKey = when {
+                settings.soundUri == null -> SoundSelection.SYSTEM_DEFAULT
+                SoundSelection.isBuiltIn(settings.soundUri) -> settings.soundUri
+                else -> SugarSoundPickerKeys.SYSTEM_PICKER
+            },
+            options = settingsSoundOptions(
+                context = context,
+                defaultPreviewUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString(),
+            ),
+            onSelect = { option ->
+                when (option.key) {
+                    SoundSelection.SYSTEM_DEFAULT -> {
+                        viewModel.update { it.copy(soundUri = null) }
+                        soundPickerOpen = false
+                    }
+                    SugarSoundPickerKeys.SYSTEM_PICKER -> {
+                        soundPickerOpen = false
+                        val existing = settings.soundUri
+                            ?.takeIf { !SoundSelection.isBuiltIn(it) }
+                            ?.let(Uri::parse)
+                        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                        }
+                        ringtoneLauncher.launch(intent)
+                    }
+                    else -> {
+                        viewModel.update { it.copy(soundUri = option.key) }
+                        soundPickerOpen = false
+                    }
+                }
+            },
+            onDismiss = { soundPickerOpen = false },
+            note = "内置语音随提醒循环播放；系统默认会跟随手机闹钟设置。",
+        )
+    }
+}
+
+private fun settingsSoundOptions(
+    context: Context,
+    defaultPreviewUri: String?,
+): List<SugarSoundOption> = buildList {
+    add(
+        SugarSoundOption(
+            key = SoundSelection.SYSTEM_DEFAULT,
+            title = "系统默认闹钟音",
+            subtitle = "跟随系统闹钟设置，不额外占空间",
+            previewUri = defaultPreviewUri,
+        ),
+    )
+    add(
+        SugarSoundOption(
+            key = SugarSoundPickerKeys.SYSTEM_PICKER,
+            title = "选择系统铃声",
+            subtitle = "打开手机铃声库挑选",
+        ),
+    )
+    BuiltInReminderSounds.all.forEach { sound ->
+        add(
+            SugarSoundOption(
+                key = SoundSelection.builtIn(sound.id),
+                title = sound.title,
+                subtitle = sound.line,
+                previewUri = BuiltInReminderSounds.uri(context, sound).toString(),
+                section = "牛皮糖语音",
+            ),
+        )
+    }
+}
+
+private fun soundSubtitle(value: String?): String = when {
+    value == null -> "系统默认闹钟音"
+    SoundSelection.isBuiltIn(value) ->
+        "牛皮糖语音 · ${BuiltInReminderSounds.fromSelection(value)?.title ?: "已选择"}"
+    else -> "系统铃声 · 已自定义"
 }
 
 @Composable

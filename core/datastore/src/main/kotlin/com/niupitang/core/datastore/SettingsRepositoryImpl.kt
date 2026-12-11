@@ -42,6 +42,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val quietStart = intPreferencesKey("quiet_start")
         val quietEnd = intPreferencesKey("quiet_end")
         val soundUri = stringPreferencesKey("sound_uri")
+        val completionSound = booleanPreferencesKey("completion_sound")
         val dailyDigest = booleanPreferencesKey("daily_digest")
         val autoEscalate = booleanPreferencesKey("auto_escalate")
         val onboarded = booleanPreferencesKey("onboarded")
@@ -75,6 +76,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.quietStart] = next.quietStartMinute
             prefs[Keys.quietEnd] = next.quietEndMinute
             prefs[Keys.soundUri] = next.soundUri ?: ""
+            prefs[Keys.completionSound] = next.completionSoundEnabled
             prefs[Keys.dailyDigest] = next.dailyDigestEnabled
             prefs[Keys.autoEscalate] = next.autoEscalateDefault
             prefs[Keys.onboarded] = next.onboardingCompleted
@@ -103,6 +105,7 @@ class SettingsRepositoryImpl @Inject constructor(
             quietStartMinute = this[Keys.quietStart] ?: defaults.quietStartMinute,
             quietEndMinute = this[Keys.quietEnd] ?: defaults.quietEndMinute,
             soundUri = this[Keys.soundUri]?.takeIf { it.isNotBlank() },
+            completionSoundEnabled = this[Keys.completionSound] ?: defaults.completionSoundEnabled,
             dailyDigestEnabled = this[Keys.dailyDigest] ?: defaults.dailyDigestEnabled,
             autoEscalateDefault = this[Keys.autoEscalate] ?: defaults.autoEscalateDefault,
             onboardingCompleted = this[Keys.onboarded] ?: defaults.onboardingCompleted,

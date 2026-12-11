@@ -111,12 +111,12 @@ fun SugarChip(
     Box(
         modifier
             .background(
-                if (selected) colors.caramel.copy(alpha = 0.14f) else colors.surface2,
+                if (selected) colors.caramel else colors.surface2,
                 RoundedCornerShape(999.dp),
             )
             .border(
                 1.dp,
-                if (selected) colors.caramel else Color.Transparent,
+                if (selected) colors.caramel else colors.line,
                 RoundedCornerShape(999.dp),
             )
             .clickable(onClick = onClick)
@@ -124,7 +124,7 @@ fun SugarChip(
     ) {
         Text(
             text,
-            color = if (selected) colors.caramel else colors.ink2,
+            color = if (selected) colors.surface else colors.ink2,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )

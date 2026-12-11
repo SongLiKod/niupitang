@@ -54,8 +54,7 @@ class RingtonePlayer @Inject constructor(
     }
 
     private fun startSound(soundUri: String?, scope: CoroutineScope, startVolume: Float, gradual: Boolean) {
-        val uri: Uri = soundUri?.let { Uri.parse(it) }
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val uri = resolveSoundUri(soundUri)
         val mp = runCatching {
             MediaPlayer().apply {
                 setAudioAttributes(
@@ -85,6 +84,16 @@ class RingtonePlayer @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun resolveSoundUri(soundUri: String?): Uri {
+        BuiltInReminderSounds.fromSelection(soundUri)?.let { sound ->
+            return BuiltInReminderSounds.uri(context, sound)
+        }
+        return soundUri
+            ?.takeIf { it.isNotBlank() }
+            ?.let(Uri::parse)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
     }
 
     @android.annotation.SuppressLint("MissingPermission")

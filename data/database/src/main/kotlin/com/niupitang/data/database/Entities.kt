@@ -34,6 +34,7 @@ data class TaskEntity(
     @ColumnInfo(name = "pre_alert_minutes") val preAlertMinutes: Int = 0,
     @ColumnInfo(name = "repeat_interval_min") val repeatIntervalMin: Int = 5,
     @ColumnInfo(name = "snooze_minutes") val snoozeMinutes: Int = 10,
+    @ColumnInfo(name = "sound_uri") val soundUri: String? = null,
     @ColumnInfo(name = "app_package") val appPackage: String? = null,
     @ColumnInfo(name = "app_deeplink") val appDeeplink: String? = null,
     @ColumnInfo(name = "app_label") val appLabel: String? = null,

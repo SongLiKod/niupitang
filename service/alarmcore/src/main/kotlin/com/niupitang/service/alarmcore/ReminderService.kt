@@ -21,6 +21,7 @@ import com.niupitang.domain.model.ReminderChannel
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.SettingsRepository
+import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -132,9 +133,9 @@ class ReminderService : Service() {
             is GateResult.Silent -> ringtonePlayer.stop()
             is GateResult.Delay -> {
                 delay(60_000)
-                ringtonePlayer.play(plan.sound, soundUri(), scope, forceLoud = awaiting.forceLoud)
+                ringtonePlayer.play(plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud)
             }
-            is GateResult.Normal -> ringtonePlayer.play(plan.sound, soundUri(), scope, forceLoud = awaiting.forceLoud)
+            is GateResult.Normal -> ringtonePlayer.play(plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud)
         }
         val effectivePlan = when (gate) {
             is GateResult.Silent -> gate.plan
@@ -216,7 +217,7 @@ class ReminderService : Service() {
                     )
                 }
                 is GateResult.Normal -> {
-                    ringtonePlayer.play(gate.plan.sound, soundUri(), scope, forceLoud = task.forceLoud)
+                    ringtonePlayer.play(gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
                     notificationFactory.notify(
                         notificationFactory.notificationId(task.id),
                         notificationFactory.ongoingNotification(task, gate.plan, attempt),
@@ -256,8 +257,10 @@ class ReminderService : Service() {
         return notificationFactory.ongoingNotification(fake, StrengthPolicy.base(fake.strengthLevel), 1)
     }
 
-    private suspend fun soundUri(): String? =
-        runCatching { settingsRepository.current().soundUri }.getOrNull()
+    private suspend fun soundUri(task: Task): String? {
+        val global = runCatching { settingsRepository.current().soundUri }.getOrNull()
+        return SoundSelection.effective(task.soundUri, global)
+    }
 
     private fun startForegroundCompat(id: Int, notification: Notification) {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

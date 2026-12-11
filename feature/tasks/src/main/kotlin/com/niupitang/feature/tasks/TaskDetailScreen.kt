@@ -132,6 +132,11 @@ fun TaskDetailScreen(
                             color = colors.ink2,
                             fontSize = 13.sp,
                         )
+                        Text(
+                            if (task.soundUri == null) "提醒声音：跟随全局" else "提醒声音：${selectionLabel(task.soundUri)}",
+                            color = colors.ink2,
+                            fontSize = 13.sp,
+                        )
                         if (task.appLabel != null) {
                             Text("目标应用：${task.appLabel}（打开应用并尝试进入相关页面）", color = colors.ink2, fontSize = 13.sp)
                         }

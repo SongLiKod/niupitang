@@ -19,6 +19,7 @@ class CompleteTaskUseCase @Inject constructor(
     private val logRepository: ReminderLogRepository,
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
+    private val completionAnnouncer: TaskCompletionAnnouncer,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long, channel: ReminderChannel = ReminderChannel.NOTIFICATION) {
@@ -55,5 +56,6 @@ class CompleteTaskUseCase @Inject constructor(
         }
         taskRepository.update(finalTask)
         coordinator.schedule(finalTask)
+        runCatching { completionAnnouncer.announce(finalTask) }
     }
 }

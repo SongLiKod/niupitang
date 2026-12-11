@@ -58,6 +58,8 @@ data class Task(
     val preAlertMinutes: Int = 0,
     val repeatIntervalMinutes: Int = 5,
     val snoozeMinutes: Int = 10,
+    /** null = 跟随全局提醒铃声；system-default / content:// / builtin:xxx = 本条任务独立覆盖。 */
+    val soundUri: String? = null,
     val appPackage: String? = null,
     val appDeeplink: String? = null,
     val appLabel: String? = null,

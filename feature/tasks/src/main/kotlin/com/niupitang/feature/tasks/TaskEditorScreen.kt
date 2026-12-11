@@ -1,5 +1,12 @@
 package com.niupitang.feature.tasks
 
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,10 +39,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.SugarPageBackground
 import com.niupitang.core.design.component.SugarPrimaryButton
+import com.niupitang.core.design.component.SugarSoundOption
+import com.niupitang.core.design.component.SugarSoundPickerDialog
+import com.niupitang.core.design.component.SugarSoundPickerKeys
 import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
+import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
+import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +75,24 @@ fun TaskEditorScreen(
     var showL4Warning by remember { mutableStateOf(false) }
     var showFullScreenGate by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf(false) }
+    var showSoundPicker by remember { mutableStateOf(false) }
+
+    val ringtoneLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        @Suppress("DEPRECATION")
+        val uri = result.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        viewModel.update {
+            it.copy(
+                soundUri = when {
+                    uri == null || uri == defaultUri -> SoundSelection.SYSTEM_DEFAULT
+                    else -> uri.toString()
+                },
+            )
+        }
+    }
 
     fun attemptSave() {
         if (task.strengthLevel >= StrengthLevel.L3 && !fullScreenAllowed(context)) {
@@ -152,6 +182,14 @@ fun TaskEditorScreen(
                 }
                 item { ReminderReliabilityCard(task.strengthLevel) }
                 item { NagSection(task, viewModel::update) }
+                item {
+                    SoundSection(
+                        taskSound = task.soundUri,
+                        globalSound = state.settings.soundUri,
+                        onPick = { showSoundPicker = true },
+                        onReset = { viewModel.update { it.copy(soundUri = null) } },
+                    )
+                }
                 item {
                     LaunchSection(
                         task = task,
@@ -303,4 +341,100 @@ fun TaskEditorScreen(
             },
         )
     }
+    if (showSoundPicker) {
+        SugarSoundPickerDialog(
+            title = "这条任务的声音",
+            subtitle = "默认跟随全局；也可以只给这条任务换一个声音。",
+            selectedKey = when {
+                task.soundUri == null -> SugarSoundPickerKeys.INHERIT
+                task.soundUri == SoundSelection.SYSTEM_DEFAULT -> SoundSelection.SYSTEM_DEFAULT
+                SoundSelection.isBuiltIn(task.soundUri) -> task.soundUri
+                else -> SugarSoundPickerKeys.SYSTEM_PICKER
+            },
+            options = taskSoundOptions(
+                context = context,
+                globalSound = state.settings.soundUri,
+                defaultPreviewUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.toString(),
+            ),
+            onSelect = { option ->
+                when (option.key) {
+                    SugarSoundPickerKeys.INHERIT ->
+                        viewModel.update { it.copy(soundUri = null) }
+                    SoundSelection.SYSTEM_DEFAULT ->
+                        viewModel.update { it.copy(soundUri = SoundSelection.SYSTEM_DEFAULT) }
+                    SugarSoundPickerKeys.SYSTEM_PICKER -> {
+                        val existing = task.soundUri
+                            ?.takeIf {
+                                !SoundSelection.isBuiltIn(it) &&
+                                    it != SoundSelection.SYSTEM_DEFAULT
+                            }
+                            ?.let(Uri::parse)
+                        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existing)
+                        }
+                        ringtoneLauncher.launch(intent)
+                    }
+                    else -> viewModel.update { it.copy(soundUri = option.key) }
+                }
+                showSoundPicker = false
+            },
+            onDismiss = { showSoundPicker = false },
+            note = "只覆盖这条任务的提醒音；完成播报是全局开关。",
+        )
+    }
 }
+
+private fun taskSoundOptions(
+    context: Context,
+    globalSound: String?,
+    defaultPreviewUri: String?,
+): List<SugarSoundOption> = buildList {
+    add(
+        SugarSoundOption(
+            key = SugarSoundPickerKeys.INHERIT,
+            title = "跟随全局",
+            subtitle = "当前全局：${selectionLabel(globalSound)}",
+            previewUri = globalPreviewUri(context, globalSound, defaultPreviewUri),
+        ),
+    )
+    add(
+        SugarSoundOption(
+            key = SoundSelection.SYSTEM_DEFAULT,
+            title = "系统默认闹钟音",
+            subtitle = "这条任务固定使用系统默认，不受全局影响",
+            previewUri = defaultPreviewUri,
+            section = "系统声音",
+        ),
+    )
+    add(
+        SugarSoundOption(
+            key = SugarSoundPickerKeys.SYSTEM_PICKER,
+            title = "选择系统铃声",
+            subtitle = "打开手机铃声库挑选",
+            section = "系统声音",
+        ),
+    )
+    BuiltInReminderSounds.all.forEach { sound ->
+        add(
+            SugarSoundOption(
+                key = SoundSelection.builtIn(sound.id),
+                title = sound.title,
+                subtitle = sound.line,
+                previewUri = BuiltInReminderSounds.uri(context, sound).toString(),
+                section = "牛皮糖语音",
+            ),
+        )
+    }
+}
+
+private fun globalPreviewUri(
+    context: Context,
+    globalSound: String?,
+    defaultPreviewUri: String?,
+): String? =
+    BuiltInReminderSounds.fromSelection(globalSound)?.let {
+        BuiltInReminderSounds.uri(context, it).toString()
+    } ?: globalSound?.takeIf { it != SoundSelection.SYSTEM_DEFAULT } ?: defaultPreviewUri

@@ -17,6 +17,8 @@ data class AppSettings(
     val quietStartMinute: Int = 23 * 60 + 30,
     val quietEndMinute: Int = 7 * 60,
     val soundUri: String? = null,
+    /** 任务完成时播报「完成啦，糖化了」。 */
+    val completionSoundEnabled: Boolean = true,
     val dailyDigestEnabled: Boolean = true,
     val autoEscalateDefault: Boolean = true,
     val onboardingCompleted: Boolean = false,
