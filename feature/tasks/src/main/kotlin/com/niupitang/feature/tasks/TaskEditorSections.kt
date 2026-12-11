@@ -158,22 +158,33 @@ fun WhenSection(
             Spacer(Modifier.height(8.dp))
             Text("日期范围（可选）", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
             DateRow("开始", task.startDate?.toString() ?: "不限") { onPickDate(DateTarget.START) }
-            DateRow("结束", task.endDate?.toString() ?: "不限") { onPickDate(DateTarget.END) }
-            if (task.endDate != null) {
-                TextButton(onClick = { update { it.copy(endDate = null) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                    Text("清除结束日期", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
+            if (task.strengthLevel != StrengthLevel.L4) {
+                DateRow("结束", task.endDate?.toString() ?: "不限") { onPickDate(DateTarget.END) }
+                if (task.endDate != null) {
+                    TextButton(onClick = { update { it.copy(endDate = null) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text("清除结束日期", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        SugarTextField(
-            value = task.maxOccurrences?.toString() ?: "",
-            onValueChange = { value ->
-                update { it.copy(maxOccurrences = value.toIntOrNull()?.coerceIn(1, 999)) }
-            },
-            label = "总次数（留空不限）",
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
+        if (task.strengthLevel == StrengthLevel.L4) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "糊住档的结束条件在「怎么催」卡片里填写。",
+                color = LocalSugarColors.current.ink2,
+                fontSize = 11.sp,
+            )
+        } else {
+            Spacer(Modifier.height(8.dp))
+            SugarTextField(
+                value = task.maxOccurrences?.toString() ?: "",
+                onValueChange = { value ->
+                    update { it.copy(maxOccurrences = value.toIntOrNull()?.coerceIn(1, 999)) }
+                },
+                label = "总次数（留空不限）",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text("节假日策略", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -201,9 +212,11 @@ fun WhenSection(
 @Composable
 fun StrengthSection(
     task: Task,
+    update: ((Task) -> Task) -> Unit,
     onRequestLevel: (StrengthLevel) -> Unit,
     onOpenWizard: () -> Unit,
     onAutoEscalate: (Boolean) -> Unit,
+    onPickEndDate: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
     EditorCard(number = 3, title = "怎么催") {
@@ -233,8 +246,51 @@ fun StrengthSection(
                 ),
             )
         }
-        if (task.strengthLevel == StrengthLevel.L4 && task.maxOccurrences == null && task.endDate == null) {
-            Text("糊住档必须设置总次数或截止日期，否则保存会被拦下。", color = colors.alert, fontSize = 12.sp)
+        if (task.strengthLevel == StrengthLevel.L4) {
+            Spacer(Modifier.height(10.dp))
+            Text("结束条件（糊住档必填）", style = SugarText.topTitle.copy(fontSize = 14.sp), color = colors.alert)
+            Text(
+                "不允许无限期。总次数和截止日期至少填一项；两项都填时，先到哪个就按哪个结束。",
+                color = colors.ink2,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            SugarTextField(
+                value = task.maxOccurrences?.toString() ?: "",
+                onValueChange = { value ->
+                    update { it.copy(maxOccurrences = value.toIntOrNull()?.coerceIn(1, 999)) }
+                },
+                label = "总次数上限（1–999）",
+                placeholder = "比如：7",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            Spacer(Modifier.height(2.dp))
+            DateRow("截止日期", task.endDate?.toString() ?: "未设置") { onPickEndDate() }
+            if (task.endDate != null) {
+                TextButton(
+                    onClick = { update { it.copy(endDate = null) } },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                ) {
+                    Text("清除截止日期", color = colors.ink2, fontSize = 12.sp)
+                }
+            }
+            if (task.maxOccurrences == null && task.endDate == null) {
+                Text("两项都空着，保存会被拦下。", color = colors.alert, fontSize = 12.sp)
+            } else {
+                Text(
+                    buildString {
+                        append("当前结束条件：")
+                        val parts = buildList {
+                            task.maxOccurrences?.let { add("总次数 $it 次") }
+                            task.endDate?.let { add("截止 $it") }
+                        }
+                        append(parts.joinToString(" / "))
+                    },
+                    color = colors.success,
+                    fontSize = 12.sp,
+                )
+            }
         }
     }
 }

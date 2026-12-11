@@ -23,6 +23,8 @@ data class AppSettings(
     val levelIntroShown: Boolean = false,
     val l4WarningAccepted: Boolean = false,
     val mockLocationEnabled: Boolean = false,
+    /** 后台守护前台服务：普通划掉后台后仍尽量保活并定期重排。强行停止仍无法绕过。 */
+    val guardServiceEnabled: Boolean = true,
     val crashReportOptIn: Boolean = false,
     val appLinkConfigUrl: String? = null,
 )

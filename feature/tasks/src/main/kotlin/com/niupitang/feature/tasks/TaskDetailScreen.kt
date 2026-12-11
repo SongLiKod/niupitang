@@ -121,6 +121,9 @@ fun TaskDetailScreen(
                         if (task.maxOccurrences != null) {
                             Text("总次数 ${task.doneOccurrences}/${task.maxOccurrences}", color = colors.ink2, fontSize = 13.sp)
                         }
+                        if (task.endDate != null) {
+                            Text("截止日期 ${task.endDate}", color = colors.ink2, fontSize = 13.sp)
+                        }
                         if (task.preAlertMinutes > 0) {
                             Text("提前 ${task.preAlertMinutes} 分钟轻提醒", color = colors.ink2, fontSize = 13.sp)
                         }

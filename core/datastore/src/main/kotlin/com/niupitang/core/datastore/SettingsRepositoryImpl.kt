@@ -48,6 +48,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val levelIntro = booleanPreferencesKey("level_intro")
         val l4Accepted = booleanPreferencesKey("l4_accepted")
         val mockLocation = booleanPreferencesKey("mock_location")
+        val guardService = booleanPreferencesKey("guard_service")
         val crashOptIn = booleanPreferencesKey("crash_opt_in")
         val appLinkUrl = stringPreferencesKey("app_link_url")
     }
@@ -80,6 +81,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.levelIntro] = next.levelIntroShown
             prefs[Keys.l4Accepted] = next.l4WarningAccepted
             prefs[Keys.mockLocation] = next.mockLocationEnabled
+            prefs[Keys.guardService] = next.guardServiceEnabled
             prefs[Keys.crashOptIn] = next.crashReportOptIn
             prefs[Keys.appLinkUrl] = next.appLinkConfigUrl ?: ""
         }
@@ -107,6 +109,7 @@ class SettingsRepositoryImpl @Inject constructor(
             levelIntroShown = this[Keys.levelIntro] ?: defaults.levelIntroShown,
             l4WarningAccepted = this[Keys.l4Accepted] ?: defaults.l4WarningAccepted,
             mockLocationEnabled = this[Keys.mockLocation] ?: defaults.mockLocationEnabled,
+            guardServiceEnabled = this[Keys.guardService] ?: defaults.guardServiceEnabled,
             crashReportOptIn = this[Keys.crashOptIn] ?: defaults.crashReportOptIn,
             appLinkConfigUrl = this[Keys.appLinkUrl]?.takeIf { it.isNotBlank() },
         )

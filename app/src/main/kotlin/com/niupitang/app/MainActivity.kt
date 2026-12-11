@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.theme.CaramelPaper
 import com.niupitang.core.design.theme.SugarTheme
+import com.niupitang.service.alarmcore.ReminderGuardService
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -29,6 +30,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         runCatching { com.niupitang.widget.TodayWidgetProvider.updateAll(this) }
+        // 用户回到前台时补一次启动：Application 里的启动可能因后台限制被拒。
+        if (viewModel.state.value.settings.guardServiceEnabled) {
+            ReminderGuardService.start(this)
+        } else {
+            ReminderGuardService.stop(this)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

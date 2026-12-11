@@ -143,9 +143,11 @@ fun TaskEditorScreen(
                 item {
                     StrengthSection(
                         task = task,
+                        update = viewModel::update,
                         onRequestLevel = ::requestLevel,
                         onOpenWizard = onOpenWizard,
                         onAutoEscalate = { checked -> viewModel.update { it.copy(autoEscalate = checked) } },
+                        onPickEndDate = { dateTarget = DateTarget.END },
                     )
                 }
                 item { ReminderReliabilityCard(task.strengthLevel) }
@@ -255,7 +257,7 @@ fun TaskEditorScreen(
             title = { Text("糊住档会穿透勿扰", color = colors.alert) },
             text = {
                 Text(
-                    "这一档无法划掉，锁屏也会弹，必须长按后再二次确认才能结束。必须设置总次数或截止日期；同一时间最多 2 条。",
+                    "这一档无法划掉，锁屏也会弹，必须长按后再二次确认才能结束。必须设置总次数或截止日期；同一时间最多 2 条。\n\n同意后，请在下方「怎么催」卡片的「结束条件」里填写，至少填一项，否则保存会被拦下。",
                     color = colors.ink2,
                     lineHeight = 21.sp,
                 )

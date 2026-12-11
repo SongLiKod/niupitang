@@ -140,7 +140,7 @@ fun PermissionsScreen(
                 }
                 item {
                     Text(
-                        "原理说明：精确闹钟负责到点唤醒；前台服务负责响铃与催办循环；Full-Screen Intent + 悬浮窗 + 常驻通知三层兜底；重启/时区变更后重排。手动「强行停止」会清空系统闹钟，这是 Android 固有行为。",
+                        "原理说明：精确闹钟负责到点唤醒；后台守护服务降低被清理概率并定期重排；前台提醒服务负责响铃与催办；Full-Screen Intent + 悬浮窗 + 常驻通知三层兜底。普通划掉后台通常仍会触发；但在系统设置里手动「强行停止」会冻结应用并清空所有闹钟，这是 Android 固有行为，任何 App 都无法绕过。",
                         color = colors.ink2,
                         fontSize = 11.sp,
                         lineHeight = 18.sp,

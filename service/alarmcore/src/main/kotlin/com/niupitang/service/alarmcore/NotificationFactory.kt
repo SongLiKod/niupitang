@@ -60,7 +60,17 @@ class NotificationFactory @Inject constructor(
             "权限提醒",
             NotificationManager.IMPORTANCE_LOW,
         ).apply { description = "白名单失效、节假日数据过期等系统健康提示" }
-        manager.createNotificationChannels(listOf(ongoing, pre, digest, health))
+        val guard = NotificationChannel(
+            CHANNEL_GUARD,
+            "后台守护",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "常驻低优先级通知；让提醒服务在划掉后台后仍尽量活着"
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannels(listOf(ongoing, pre, digest, health, guard))
         // 老版本使用 alarm_ongoing；它的重要性可能已被设为非 HIGH，导致
         // Full-Screen Intent 被系统静默忽略。清掉旧渠道，避免两套同名渠道。
         runCatching { manager.deleteNotificationChannel("alarm_ongoing") }
@@ -132,6 +142,41 @@ class NotificationFactory @Inject constructor(
             .setAutoCancel(true)
             .build()
 
+    /**
+     * 后台守护服务的常驻通知。低重要性、无声，只负责让用户知道
+     * 「牛皮糖还在守」，同时把系统对前台服务的可见性留住。
+     */
+    fun guardNotification(): Notification {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context,
+                7002,
+                it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+        return NotificationCompat.Builder(context, CHANNEL_GUARD)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("牛皮糖在后台守着")
+            .setContentText("到点会自己跳出来；别在系统设置里「强行停止」我。")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "到点会自己跳出来。普通划掉后台也能继续守；" +
+                        "但「强行停止」会清空系统闹钟，这是 Android 的限制。"
+                )
+            )
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .apply { contentIntent?.let(::setContentIntent) }
+            .build()
+    }
+
     /** 强提醒到点时发现全屏通道和悬浮窗都没有权限，给用户一个可点击的入口。 */
     fun fullScreenPermissionNotification(): Notification {
         val target = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -180,6 +225,11 @@ class NotificationFactory @Inject constructor(
         cancel(notificationId(taskId))
         cancel(9100 + taskId.toInt())
         cancel(9800 + (taskId % 100).toInt())
+    }
+
+    companion object {
+        const val CHANNEL_GUARD = "system_guard"
+        const val GUARD_NOTIFICATION_ID = 7002
     }
 
     fun notificationId(taskId: Long): Int = 9000 + (taskId % 1000).toInt()

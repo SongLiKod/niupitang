@@ -254,6 +254,36 @@ fun SettingsScreen(
                 }
                 item {
                     SugarSettingRow(
+                        title = "后台守护服务",
+                        subtitle = if (settings.guardServiceEnabled) {
+                            "常驻低优先级通知；普通划掉后台后仍尽量守着"
+                        } else {
+                            "已关闭；只靠系统精确闹钟，省电但不耐 ROM 清理"
+                        },
+                        icon = SugarIcons.Shield,
+                        trailing = {
+                            Switch(
+                                checked = settings.guardServiceEnabled,
+                                onCheckedChange = { checked ->
+                                    viewModel.update { it.copy(guardServiceEnabled = checked) }
+                                },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                item {
+                    Text(
+                        "注意：在系统设置里「强行停止」会冻结应用并清空所有闹钟，任何 App 都无法绕过；" +
+                            "从最近任务普通划掉则通常仍会按精确闹钟触发。",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
+                    )
+                }
+                item {
+                    SugarSettingRow(
                         title = "每日 08:00 概览",
                         subtitle = "一条低优先级汇总，可关",
                         icon = SugarIcons.Today,

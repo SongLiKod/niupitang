@@ -209,8 +209,13 @@ class RescheduleAllUseCase @Inject constructor(
             val shouldFireNow = task.state == TaskState.AWAITING_ACK
             val missed = oldNext != null && oldNext <= now &&
                 now.toEpochMilli() - oldNext.toEpochMilli() <= 2 * 60 * 60 * 1000
+            // 「稍后」不是重复规则的一部分：它的 nextFireAt 是用户明确推迟的时间。
+            // 后台守护每 15 分钟会调用本用例，不能把 snooze 时间重算成下一次常规触发。
+            val snoozePending = task.state == TaskState.SNOOZED &&
+                oldNext != null && oldNext.isAfter(now)
             val updated = when {
                 shouldFireNow || missed -> task.copy(nextFireAt = now, updatedAt = now)
+                snoozePending -> task.copy(nextFireAt = oldNext, updatedAt = now)
                 else -> task.copy(nextFireAt = coordinator.computeNext(task, now), updatedAt = now)
             }.let {
                 if (it.nextFireAt == null) it.copy(state = TaskState.ARCHIVED, enabled = false) else it

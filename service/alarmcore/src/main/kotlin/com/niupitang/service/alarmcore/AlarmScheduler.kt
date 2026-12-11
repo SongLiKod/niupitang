@@ -66,10 +66,19 @@ class AlarmScheduler @Inject constructor(
                     pi,
                 )
             }.onFailure {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pi)
+                // 某些 ROM 会拒绝 setAlarmClock；继续尝试精确闹钟，仍失败再降级。
+                runCatching {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pi)
+                }.onFailure {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pi)
+                }
             }
         } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pi)
+            // 没有「闹钟和提醒」权限时不能再调用精确 API，否则会抛 SecurityException。
+            // 退化为允许 Doze 唤醒的非精确闹钟，至少不会静默丢掉提醒。
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), pi)
+            }
         }
     }
 
