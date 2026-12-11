@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">牛皮糖</string>
+    <string name="notification_channel_ongoing">提醒进行中</string>
+    <string name="widget_description">今日任务与下一次提醒</string>
+</resources>

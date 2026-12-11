@@ -1,0 +1,225 @@
+package com.niupitang.service.alarmcore
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.niupitang.domain.engine.Presentation
+import com.niupitang.domain.engine.SoundMode
+import com.niupitang.domain.engine.CHANNEL_ONGOING
+import com.niupitang.domain.engine.CHANNEL_PRE
+import com.niupitang.domain.model.ReminderAction
+import com.niupitang.domain.model.Task
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class NotificationFactory @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+    fun createChannels() {
+        val ongoing = NotificationChannel(
+            CHANNEL_ONGOING,
+            "提醒进行中",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "不可划掉的强提醒；只有完成、稍后或跳过才会停止"
+            setShowBadge(true)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val pre = NotificationChannel(
+            CHANNEL_PRE,
+            "预提醒",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = "提前几分钟的轻提醒，可划掉、无声"
+            setSound(null, null)
+            enableVibration(false)
+        }
+        val digest = NotificationChannel(
+            "daily_digest",
+            "今日概览",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply { description = "每天 08:00 一条今日任务汇总" }
+        val health = NotificationChannel(
+            "system_health",
+            "权限提醒",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply { description = "白名单失效、节假日数据过期等系统健康提示" }
+        manager.createNotificationChannels(listOf(ongoing, pre, digest, health))
+        // 老版本使用 alarm_ongoing；它的重要性可能已被设为非 HIGH，导致
+        // Full-Screen Intent 被系统静默忽略。清掉旧渠道，避免两套同名渠道。
+        runCatching { manager.deleteNotificationChannel("alarm_ongoing") }
+    }
+
+    fun ongoingNotification(task: Task, presentation: Presentation, attempt: Int): Notification {
+        val content = alarmPendingIntent(task.id, attempt, 100)
+        val builder = NotificationCompat.Builder(context, presentation.channelId)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle(if (presentation.alertTint) "还在等你" else task.title)
+            .setContentText(nagText(task, attempt))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(nagText(task, attempt)))
+            .setContentIntent(content)
+            .setOngoing(presentation.ongoing)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(if (presentation.ongoing) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .setProgress(task.nagLimitDaily.coerceAtLeast(1), attempt.coerceAtMost(task.nagLimitDaily), false)
+            .addAction(action(task.id, ReminderAction.COMPLETE, "完成", 1))
+            .addAction(action(task.id, ReminderAction.SNOOZE, "稍后 ${task.snoozeMinutes} 分钟", 2))
+            .addAction(action(task.id, ReminderAction.SKIP, "跳过今天", 3))
+            .addAction(action(task.id, ReminderAction.GIVE_UP, "今天别再响", 4))
+        if (presentation.sound == SoundMode.VIBRATE) {
+            builder.setVibrate(longArrayOf(0, 350, 220, 350))
+        }
+        if (presentation.fullScreen) {
+            // Android 14+ 若未授予「全屏通知」权限，系统会忽略该字段，但仍保留通知本身。
+            builder.setFullScreenIntent(content, true)
+        }
+        return builder.build()
+    }
+
+    private fun nagText(task: Task, attempt: Int): String = when {
+        attempt <= 1 -> if (task.strengthLevel.label == "糖霜") "该${task.title}了，别装没看见" else
+            "该${task.title}了，别装没看见"
+        attempt == 2 -> "还在等你"
+        attempt == 3 -> "第 3 次了，真的"
+        else -> "我还在，第 $attempt 次了"
+    }
+
+    fun preAlertNotification(task: Task): Notification {
+        val content = alarmPendingIntent(task.id, 1, 100)
+        return NotificationCompat.Builder(context, CHANNEL_PRE)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("提前提醒：${task.title}")
+            .setContentText("${task.preAlertMinutes} 分钟后到点，先准备一下")
+            .setContentIntent(content)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+    }
+
+    fun digestNotification(count: Int, first: String?): Notification =
+        NotificationCompat.Builder(context, "daily_digest")
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("今天糖没黏上 ${count} 件事")
+            .setContentText(first?.let { "先看：$it" } ?: "今天干净，糖没黏上任何事。")
+            .setAutoCancel(true)
+            .build()
+
+    fun healthNotification(message: String): Notification =
+        NotificationCompat.Builder(context, "system_health")
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("牛皮糖需要你看一眼")
+            .setContentText(message)
+            .setAutoCancel(true)
+            .build()
+
+    /** 强提醒到点时发现全屏通道和悬浮窗都没有权限，给用户一个可点击的入口。 */
+    fun fullScreenPermissionNotification(): Notification {
+        val target = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent(
+                android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                android.net.Uri.parse("package:${context.packageName}"),
+            )
+        } else {
+            Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"),
+            )
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(
+            context,
+            7001,
+            target,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, "system_health")
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("全屏提醒被系统拦住了")
+            .setContentText("点一下开启「全屏通知」；否则强提醒只会响铃。")
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    fun notify(id: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+    }
+
+    fun cancel(id: Int) {
+        runCatching { NotificationManagerCompat.from(context).cancel(id) }
+    }
+
+    fun cancelAll(taskId: Long) {
+        cancel(notificationId(taskId))
+        cancel(9100 + taskId.toInt())
+        cancel(9800 + (taskId % 100).toInt())
+    }
+
+    fun notificationId(taskId: Long): Int = 9000 + (taskId % 1000).toInt()
+
+    private fun alarmPendingIntent(taskId: Long, attempt: Int, requestBase: Int): PendingIntent {
+        val intent = Intent().apply {
+            setClassName(context.packageName, "com.niupitang.feature.alarm.AlarmActivity")
+            putExtra("taskId", taskId)
+            putExtra("attempt", attempt)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestBase + (taskId % 100).toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun action(taskId: Long, action: ReminderAction, title: String, request: Int): NotificationCompat.Action {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            this.action = AlarmReceiver.ACTION_TASK_ACTION
+            putExtra(AlarmReceiver.EXTRA_TASK_ID, taskId)
+            putExtra(AlarmReceiver.EXTRA_ACTION, action.name)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            (taskId * 10 + request).toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action.Builder(0, title, pi).build()
+    }
+
+    private fun canUseFullScreen(): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            manager.canUseFullScreenIntent()
+        } else {
+            true
+        }
+
+    fun fullScreenAllowed(): Boolean = canUseFullScreen()
+}

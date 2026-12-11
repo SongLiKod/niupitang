@@ -1,0 +1,570 @@
+package com.niupitang.feature.settings
+
+import android.content.Intent
+import android.media.RingtoneManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.component.MascotSugar
+import com.niupitang.core.design.component.SugarCard
+import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarConfirmDialog
+import com.niupitang.core.design.component.SugarOutlineButton
+import com.niupitang.core.design.component.SugarPageBackground
+import com.niupitang.core.design.component.SugarSectionTitle
+import com.niupitang.core.design.component.SugarSettingRow
+import com.niupitang.core.design.component.SugarTextField
+import com.niupitang.core.design.component.SugarTopBar
+import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.core.design.theme.CaramelPaper
+import com.niupitang.core.design.theme.IndigoNight
+import com.niupitang.core.design.theme.LocalSugarColors
+import com.niupitang.core.design.theme.MintPaper
+import com.niupitang.core.design.theme.NightSugar
+import com.niupitang.core.design.theme.SugarSpacing
+import com.niupitang.core.design.theme.SugarText
+import com.niupitang.core.design.theme.ThemeDeriver
+import com.niupitang.core.design.theme.contrastRatio
+import com.niupitang.core.design.theme.parseArgbOrNull
+import com.niupitang.core.design.theme.toArgbLong
+import com.niupitang.domain.model.StrengthLevel
+import com.niupitang.domain.model.ThemeId
+import com.niupitang.domain.model.ThemeMode
+
+@Composable
+fun SettingsScreen(
+    onPermissions: () -> Unit,
+    onLevelInfo: () -> Unit,
+    onLab: () -> Unit,
+    onAbout: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val settings = state.settings
+    val colors = LocalSugarColors.current
+    val context = LocalContext.current
+    var quietTarget by remember { mutableStateOf<Int?>(null) }
+    var confirmDowngrade by remember { mutableStateOf(false) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let(viewModel::exportJson) }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let(viewModel::importJson) }
+    val diagnosticLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> uri?.let(viewModel::exportDiagnostics) }
+    val ringtoneLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        @Suppress("DEPRECATION")
+        val uri = result.data?.getParcelableExtra<android.net.Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        viewModel.update { it.copy(soundUri = uri?.toString()) }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is SettingsEffect.Toast -> Toast.makeText(context, effect.text, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    SugarPageBackground(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            SugarTopBar("设置")
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 120.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                item {
+                    SugarCard(
+                        Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
+                        contentPadding = PaddingValues(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("牛皮糖", style = SugarText.largeTitle, color = colors.ink)
+                                Text("黏住了，就甩不掉", color = colors.ink2, fontSize = 12.sp)
+                            }
+                            MascotSugar(
+                                stretch = 1.35f,
+                                modifier = Modifier.width(110.dp).height(60.dp),
+                            )
+                        }
+                    }
+                }
+                item { SugarSectionTitle("主题") }
+                item { ThemeRow(settings.themeId, settings, viewModel) }
+                item {
+                    Row(
+                        Modifier.padding(horizontal = SugarSpacing.page),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            SugarChip(
+                                when (mode) {
+                                    ThemeMode.SYSTEM -> "跟随系统"
+                                    ThemeMode.LIGHT -> "固定浅色"
+                                    ThemeMode.DARK -> "固定深色"
+                                },
+                                settings.themeMode == mode,
+                            ) { viewModel.update { it.copy(themeMode = mode) } }
+                        }
+                    }
+                }
+                if (settings.themeId == ThemeId.CUSTOM) {
+                    item { CustomColorCard(settings, viewModel) }
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("默认提醒") }
+                item {
+                    Column(Modifier.padding(horizontal = SugarSpacing.page)) {
+                        Text("新建任务默认等级", color = colors.ink2, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StrengthLevel.entries.forEach { level ->
+                                SugarChip(level.label, settings.defaultStrength == level) {
+                                    viewModel.setDefaultStrength(level)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("默认催办间隔", color = colors.ink2, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1, 3, 5, 10, 15, 30).forEach { minutes ->
+                                SugarChip("$minutes 分", settings.defaultRepeatIntervalMinutes == minutes) {
+                                    viewModel.update { it.copy(defaultRepeatIntervalMinutes = minutes) }
+                                }
+                            }
+                        }
+                    }
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("夜间与防滥用") }
+                item {
+                    SugarSettingRow(
+                        title = "夜间豁免",
+                        subtitle = "23:30–07:00 默认只更新通知不出声",
+                        icon = SugarIcons.Moon,
+                        trailing = {
+                            Switch(
+                                checked = settings.quietHoursEnabled,
+                                onCheckedChange = { checked -> viewModel.update { it.copy(quietHoursEnabled = checked) } },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "静默开始",
+                        subtitle = TimeText.minutesOfDayLabel(settings.quietStartMinute),
+                        icon = SugarIcons.Clock,
+                        onClick = { quietTarget = 0 },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "静默结束",
+                        subtitle = TimeText.minutesOfDayLabel(settings.quietEndMinute),
+                        icon = SugarIcons.Sun,
+                        onClick = { quietTarget = 1 },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "一键全部降为粘手",
+                        subtitle = "被烦到时的逃生口；批量降级并重排",
+                        icon = SugarIcons.Shield,
+                        danger = true,
+                        onClick = { confirmDowngrade = true },
+                    )
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("铃声与到达") }
+                item {
+                    SugarSettingRow(
+                        title = "提醒铃声",
+                        subtitle = if (settings.soundUri == null) "系统默认闹钟音" else "已自定义",
+                        icon = SugarIcons.Bell,
+                        onClick = {
+                            val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                                    settings.soundUri?.let(android.net.Uri::parse),
+                                )
+                            }
+                            ringtoneLauncher.launch(intent)
+                        },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "权限自检",
+                        subtitle = "通知、精确闹钟、全屏页、电池白名单逐项检查",
+                        icon = SugarIcons.Shield,
+                        onClick = onPermissions,
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "每日 08:00 概览",
+                        subtitle = "一条低优先级汇总，可关",
+                        icon = SugarIcons.Today,
+                        trailing = {
+                            Switch(
+                                checked = settings.dailyDigestEnabled,
+                                onCheckedChange = { checked -> viewModel.update { it.copy(dailyDigestEnabled = checked) } },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "它会怎么烦你",
+                        subtitle = "四档对照表与动效演示",
+                        icon = SugarIcons.Info,
+                        onClick = onLevelInfo,
+                    )
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("数据") }
+                item {
+                    SugarSettingRow("导出 JSON 备份", "任务与记录完整导出", SugarIcons.Download) {
+                        exportLauncher.launch("niupitang-backup.json")
+                    }
+                }
+                item {
+                    SugarSettingRow("导入 JSON", "按 id 去重覆盖，导入后自动重排", SugarIcons.Upload) {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                }
+                item {
+                    SugarSettingRow("导出诊断信息", "最近 50 条提醒记录，txt", SugarIcons.Info) {
+                        diagnosticLauncher.launch("niupitang-diagnostics.txt")
+                    }
+                }
+                item {
+                    SugarSettingRow(
+                        "应用配置包",
+                        "内置钉钉/企微/飞书/微信；可填配置 URL 在线更新",
+                        SugarIcons.Apps,
+                        trailing = {
+                            TextButton(onClick = viewModel::refreshAppLinks) {
+                                Text("检查更新", color = colors.caramel, fontSize = 12.sp)
+                            }
+                        },
+                    )
+                }
+                item {
+                    Box(Modifier.padding(horizontal = SugarSpacing.page)) {
+                        SugarTextField(
+                            value = settings.appLinkConfigUrl ?: "",
+                            onValueChange = { value -> viewModel.update { it.copy(appLinkConfigUrl = value.ifBlank { null }) } },
+                            label = "配置包 URL（可选）",
+                            placeholder = "https://…/applink.json",
+                        )
+                    }
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("实验室与关于") }
+                item {
+                    SugarSettingRow(
+                        "模拟定位",
+                        "P2 可选模块，默认关闭，含风险声明",
+                        SugarIcons.Location,
+                        onClick = onLab,
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        "发送诊断信息（需手动）",
+                        "崩溃与统计默认只存本地，开启后才允许手动发送",
+                        SugarIcons.Info,
+                        trailing = {
+                            Switch(
+                                checked = settings.crashReportOptIn,
+                                onCheckedChange = { checked -> viewModel.update { it.copy(crashReportOptIn = checked) } },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                item { SugarSettingRow("关于牛皮糖", "版本 1.0.0 · 隐私优先 · 无云端依赖", SugarIcons.Info, onClick = onAbout) }
+                item {
+                    Text(
+                        "本应用不会替你打卡、不会绕过风控；只负责提醒。开机重排、精确闹钟、电池白名单决定实际到达率。",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 16.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    quietTarget?.let { target ->
+        val initial = if (target == 0) settings.quietStartMinute else settings.quietEndMinute
+        QuietTimeDialog(
+            initialMinute = initial,
+            onDismiss = { quietTarget = null },
+            onConfirm = { minute ->
+                viewModel.update {
+                    if (target == 0) it.copy(quietStartMinute = minute) else it.copy(quietEndMinute = minute)
+                }
+                quietTarget = null
+            },
+        )
+    }
+    if (confirmDowngrade) {
+        SugarConfirmDialog(
+            title = "全部降为粘手？",
+            message = "所有拉丝/糊住任务会降级并重排，之后仍可手动改回。",
+            confirmText = "都降级",
+            danger = true,
+            onConfirm = {
+                confirmDowngrade = false
+                viewModel.downgradeAllTasks()
+            },
+            onDismiss = { confirmDowngrade = false },
+        )
+    }
+}
+
+@Composable
+private fun ThemeRow(selected: ThemeId, settings: com.niupitang.domain.model.AppSettings, viewModel: SettingsViewModel) {
+    val themes = listOf(
+        ThemeId.CARAMEL_PAPER to CaramelPaper,
+        ThemeId.NIGHT_SUGAR to NightSugar,
+        ThemeId.MINT_PAPER to MintPaper,
+        ThemeId.INDIGO_NIGHT to IndigoNight,
+        ThemeId.CUSTOM to ThemeDeriver.derive(
+            Color(settings.customSeedArgb),
+            Color(settings.customBgArgb),
+            false,
+        ),
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = SugarSpacing.page),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        themes.forEach { (id, colors) ->
+            Column(
+                Modifier
+                    .width(92.dp)
+                    .clickable { viewModel.setTheme(id) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .background(colors.bg, RoundedCornerShape(16.dp))
+                        .border(
+                            2.dp,
+                            if (selected == id) colors.caramel else Color.Transparent,
+                            RoundedCornerShape(16.dp),
+                        )
+                        .padding(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(22.dp)
+                            .background(colors.caramel, RoundedCornerShape(7.dp)),
+                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(14.dp)
+                            .background(colors.malt, CircleShape),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    when (id) {
+                        ThemeId.CARAMEL_PAPER -> "焦糖纸"
+                        ThemeId.NIGHT_SUGAR -> "夜糖"
+                        ThemeId.MINT_PAPER -> "薄荷纸"
+                        ThemeId.INDIGO_NIGHT -> "靛蓝夜"
+                        ThemeId.CUSTOM -> "自定义"
+                    },
+                    color = if (selected == id) LocalSugarColors.current.caramel else LocalSugarColors.current.ink2,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomColorCard(settings: com.niupitang.domain.model.AppSettings, viewModel: SettingsViewModel) {
+    val colors = LocalSugarColors.current
+    var seedText by remember(settings.customSeedArgb) { mutableStateOf(argbHex(settings.customSeedArgb)) }
+    var bgText by remember(settings.customBgArgb) { mutableStateOf(argbHex(settings.customBgArgb)) }
+    val seed = Color(settings.customSeedArgb)
+    val bg = Color(settings.customBgArgb)
+    val derived = ThemeDeriver.derive(seed, bg, false)
+    val adjusted = derived.caramel.toArgbLong() != settings.customSeedArgb
+    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+        Text("自定义主题", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
+        Text("只改主色与底色两个锚点，其余由 LAB 推导并校验对比度。", color = colors.ink2, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        SugarTextField(
+            value = seedText,
+            onValueChange = { text ->
+                seedText = text
+                parseArgbOrNull(text)?.let { c -> viewModel.update { it.copy(customSeedArgb = c.toArgbLong()) } }
+            },
+            label = "主色 #AARRGGBB",
+        )
+        Spacer(Modifier.height(8.dp))
+        SugarTextField(
+            value = bgText,
+            onValueChange = { text ->
+                bgText = text
+                parseArgbOrNull(text)?.let { c -> viewModel.update { it.copy(customBgArgb = c.toArgbLong()) } }
+            },
+            label = "底色 #AARRGGBB",
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0xFFC87A33, 0xFF4C7A5F, 0xFF7A93B8, 0xFF9B5B7A, 0xFFB07A2A, 0xFFC0452F).forEach { argb ->
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .background(Color(argb), CircleShape)
+                        .clickable { viewModel.update { it.copy(customSeedArgb = argb) } }
+                        .border(1.dp, colors.line, CircleShape),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Swatch("bg", derived.bg)
+            Swatch("surface", derived.surface)
+            Swatch("caramel", derived.caramel)
+            Swatch("ink", derived.ink)
+            Swatch("alert", derived.alert)
+        }
+        Text(
+            "主色/底色对比度 ${"%.1f".format(derived.caramel.contrastRatio(bg))}:1" +
+                if (adjusted) " · 已为可读性微调" else "",
+            color = if (adjusted) colors.caramel else colors.ink2,
+            fontSize = 11.sp,
+        )
+    }
+}
+
+@Composable
+private fun Swatch(label: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(26.dp).background(color, RoundedCornerShape(7.dp)).border(1.dp, LocalSugarColors.current.line, RoundedCornerShape(7.dp)))
+        Text(label, color = LocalSugarColors.current.ink2, fontSize = 8.sp)
+    }
+}
+
+private fun argbHex(value: Long): String = "#%08X".format(value)
+
+@Composable
+private fun DividerLine() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page, vertical = 4.dp)
+            .height(1.dp)
+            .background(LocalSugarColors.current.line),
+    )
+}
+
+@Composable
+private fun sugarSwitchColors(checked: Color, uncheckedThumb: Color, uncheckedTrack: Color) =
+    SwitchDefaults.colors(
+        checkedThumbColor = LocalSugarColors.current.surface,
+        checkedTrackColor = checked,
+        uncheckedThumbColor = uncheckedThumb,
+        uncheckedTrackColor = uncheckedTrack,
+    )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuietTimeDialog(initialMinute: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val colors = LocalSugarColors.current
+    val state = androidx.compose.material3.rememberTimePickerState(
+        initialHour = initialMinute / 60,
+        initialMinute = initialMinute % 60,
+        is24Hour = true,
+    )
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard {
+            Text("设置静默时间", style = SugarText.topTitle, color = colors.ink)
+            androidx.compose.material3.TimePicker(
+                state = state,
+                colors = androidx.compose.material3.TimePickerDefaults.colors(
+                    clockDialColor = colors.surface2,
+                    selectorColor = colors.caramel,
+                    containerColor = colors.surface,
+                    timeSelectorSelectedContainerColor = colors.caramel.copy(alpha = 0.18f),
+                    timeSelectorSelectedContentColor = colors.caramel,
+                    timeSelectorUnselectedContainerColor = colors.surface2,
+                    timeSelectorUnselectedContentColor = colors.ink,
+                ),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("取消", color = colors.ink2) }
+                TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                    Text("确定", color = colors.caramel)
+                }
+            }
+        }
+    }
+}

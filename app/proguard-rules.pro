@@ -1,0 +1,2 @@
+-keep class com.niupitang.** { *; }
+-keepattributes *Annotation*

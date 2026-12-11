@@ -1,0 +1,97 @@
+package com.niupitang.domain.model
+
+import java.time.Instant
+import java.time.LocalDate
+
+/** 提醒强度。四个档位由 StrengthPolicy 实时推导外部表现，避免配置爆炸。 */
+enum class StrengthLevel(val label: String, val dailyNagLimit: Int) {
+    L1("糖霜", 3),
+    L2("粘手", 20),
+    L3("拉丝", 30),
+    L4("糊住", 60),
+}
+
+/** 提醒引擎状态机的状态，全部落库，进程被杀后可恢复。 */
+enum class TaskState {
+    SCHEDULED,
+    AWAITING_ACK,
+    SNOOZED,
+    SKIPPED,
+    DONE,
+    ARCHIVED,
+}
+
+enum class RuleType { ONCE, DAILY, WEEKLY, INTERVAL }
+
+enum class IntervalUnit { DAY, WEEK, MONTH }
+
+enum class HolidayPolicy { IGNORE, SKIP, ONLY }
+
+enum class ReminderChannel { NOTIFICATION, FULLSCREEN, OVERLAY }
+
+enum class ReminderAction { COMPLETE, SNOOZE, SKIP, GIVE_UP, IGNORED }
+
+enum class LaunchResult { NONE, DEEPLINK_OK, APP_OK, FALLBACK }
+
+/** 完整任务模型，字段与 Room `task` 表一一对应。 */
+data class Task(
+    val id: Long = 0L,
+    val title: String,
+    val note: String? = null,
+    val enabled: Boolean = true,
+    val strengthLevel: StrengthLevel = StrengthLevel.L2,
+    val autoEscalate: Boolean = true,
+    val nagLimitDaily: Int = strengthLevel.dailyNagLimit,
+    val forceLoud: Boolean = false,
+    val state: TaskState = TaskState.SCHEDULED,
+    val triggerHour: Int = 9,
+    val triggerMinute: Int = 0,
+    val ruleType: RuleType = RuleType.DAILY,
+    val weekdaysMask: Int = 0,
+    val intervalN: Int = 1,
+    val intervalUnit: IntervalUnit = IntervalUnit.DAY,
+    val startDate: LocalDate? = null,
+    val endDate: LocalDate? = null,
+    val maxOccurrences: Int? = null,
+    val doneOccurrences: Int = 0,
+    val holidayPolicy: HolidayPolicy = HolidayPolicy.IGNORE,
+    val preAlertMinutes: Int = 0,
+    val repeatIntervalMinutes: Int = 5,
+    val snoozeMinutes: Int = 10,
+    val appPackage: String? = null,
+    val appDeeplink: String? = null,
+    val appLabel: String? = null,
+    val locationPresetId: Long? = null,
+    val nextFireAt: Instant? = null,
+    val lastFireAt: Instant? = null,
+    val createdAt: Instant = Instant.now(),
+    val updatedAt: Instant = Instant.now(),
+) {
+    /** 规则摘要，供详情页与卡片展示。 */
+    fun ruleSummary(): String {
+        val time = "%02d:%02d".format(triggerHour, triggerMinute)
+        val base = when (ruleType) {
+            RuleType.ONCE -> "单次 · $time"
+            RuleType.DAILY -> "每天 · $time"
+            RuleType.WEEKLY -> "每周${weekdayText()} · $time"
+            RuleType.INTERVAL -> when (intervalUnit) {
+                IntervalUnit.DAY -> "每 $intervalN 天 · $time"
+                IntervalUnit.WEEK -> "每 $intervalN 周 · $time"
+                IntervalUnit.MONTH -> "每 $intervalN 个月 · $time"
+            }
+        }
+        val holiday = when (holidayPolicy) {
+            HolidayPolicy.IGNORE -> ""
+            HolidayPolicy.SKIP -> " · 跳过节假日"
+            HolidayPolicy.ONLY -> " · 仅节假日"
+        }
+        return base + holiday
+    }
+
+    private fun weekdayText(): String {
+        if (weekdaysMask == 0) return "—"
+        val names = listOf("一", "二", "三", "四", "五", "六", "日")
+        val picked = names.filterIndexed { index, _ -> (weekdaysMask shr index) and 1 == 1 }
+        return if (picked == names.take(5)) "一至五" else picked.joinToString("、")
+    }
+}

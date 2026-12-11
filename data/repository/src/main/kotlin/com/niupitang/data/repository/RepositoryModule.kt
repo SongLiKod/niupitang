@@ -1,0 +1,31 @@
+package com.niupitang.data.repository
+
+import com.niupitang.domain.model.BackupRepository
+import com.niupitang.domain.model.HolidayRepository
+import com.niupitang.domain.model.LocationPresetRepository
+import com.niupitang.domain.model.ReminderLogRepository
+import com.niupitang.domain.model.TaskRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds @Singleton
+    abstract fun bindTaskRepository(impl: TaskRepositoryImpl): TaskRepository
+
+    @Binds @Singleton
+    abstract fun bindLogRepository(impl: ReminderLogRepositoryImpl): ReminderLogRepository
+
+    @Binds @Singleton
+    abstract fun bindHolidayRepository(impl: HolidayRepositoryImpl): HolidayRepository
+
+    @Binds @Singleton
+    abstract fun bindLocationPresetRepository(impl: LocationPresetRepositoryImpl): LocationPresetRepository
+
+    @Binds @Singleton
+    abstract fun bindBackupRepository(impl: BackupRepositoryImpl): BackupRepository
+}

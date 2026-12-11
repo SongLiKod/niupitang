@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">牛皮糖 · 今日</string>
+    <string name="widget_open">打开</string>
+    <string name="widget_done">完成</string>
+    <string name="widget_kicker_default">牛皮糖</string>
+    <string name="widget_empty_title">今天干净，糖没黏上任何事</string>
+    <string name="widget_empty_meta">新建一件事，到点我会一直催</string>
+    <string name="widget_time_placeholder">--:--</string>
+</resources>

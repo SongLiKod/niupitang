@@ -1,0 +1,32 @@
+package com.niupitang.service.alarmcore
+
+import com.niupitang.domain.engine.NagGate
+import com.niupitang.domain.engine.SceneDetector
+import com.niupitang.domain.model.ReminderScheduler
+import com.niupitang.domain.model.SettingsRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.time.Clock
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AlarmCoreModule {
+    @Binds @Singleton
+    abstract fun bindScheduler(impl: AlarmScheduler): ReminderScheduler
+
+    companion object {
+        @Provides @Singleton
+        fun provideDailyDigestScheduler(): DailyDigestScheduler = DailyDigestScheduler()
+
+        @Provides @Singleton
+        fun provideNagGate(
+            clock: Clock,
+            settingsRepository: SettingsRepository,
+            sceneDetector: SceneDetector,
+        ): NagGate = NagGate(clock, settingsRepository, sceneDetector)
+    }
+}

@@ -1,0 +1,104 @@
+package com.niupitang.data.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM task ORDER BY enabled DESC, next_fire_at ASC, created_at DESC")
+    fun observeAll(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM task WHERE enabled = 1 ORDER BY next_fire_at ASC")
+    fun observeEnabled(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM task WHERE id = :id")
+    suspend fun get(id: Long): TaskEntity?
+
+    @Query("SELECT * FROM task")
+    suspend fun getAll(): List<TaskEntity>
+
+    @Query("SELECT * FROM task WHERE enabled = 1")
+    suspend fun getEnabled(): List<TaskEntity>
+
+    @Query("SELECT * FROM task WHERE state = 'AWAITING_ACK'")
+    suspend fun getAwaitingAck(): List<TaskEntity>
+
+    @Query("SELECT COUNT(*) FROM task WHERE strength_level = :level")
+    suspend fun countLevel(level: String): Int
+
+    @Insert
+    suspend fun insert(entity: TaskEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(entities: List<TaskEntity>)
+
+    @Update
+    suspend fun update(entity: TaskEntity)
+
+    @Update
+    suspend fun updateAll(entities: List<TaskEntity>)
+
+    @Query("DELETE FROM task WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface ReminderLogDao {
+    @Query("SELECT * FROM reminder_log ORDER BY fired_at DESC")
+    fun observeAll(): Flow<List<ReminderLogEntity>>
+
+    @Query("SELECT * FROM reminder_log WHERE task_id = :taskId ORDER BY fired_at DESC")
+    fun observeForTask(taskId: Long): Flow<List<ReminderLogEntity>>
+
+    @Query("SELECT * FROM reminder_log ORDER BY fired_at DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<ReminderLogEntity>
+
+    @Query("SELECT * FROM reminder_log ORDER BY fired_at ASC")
+    suspend fun getAll(): List<ReminderLogEntity>
+
+    @Insert
+    suspend fun insert(entity: ReminderLogEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<ReminderLogEntity>)
+
+    @Query(
+        "UPDATE reminder_log SET launch_result = :result WHERE id = " +
+            "(SELECT id FROM reminder_log WHERE task_id = :taskId ORDER BY fired_at DESC LIMIT 1)"
+    )
+    suspend fun updateLatestLaunchResult(taskId: Long, result: String)
+
+    @Query("DELETE FROM reminder_log")
+    suspend fun clear()
+}
+
+@Dao
+interface LocationPresetDao {
+    @Query("SELECT * FROM location_preset ORDER BY updated_at DESC")
+    fun observeAll(): Flow<List<LocationPresetEntity>>
+
+    @Query("SELECT * FROM location_preset ORDER BY updated_at DESC")
+    suspend fun getAll(): List<LocationPresetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: LocationPresetEntity): Long
+
+    @Query("DELETE FROM location_preset WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface HolidayDao {
+    @Query("SELECT * FROM holiday ORDER BY date ASC")
+    suspend fun getAll(): List<HolidayEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(entities: List<HolidayEntity>)
+
+    @Query("SELECT COUNT(*) FROM holiday")
+    suspend fun count(): Int
+}

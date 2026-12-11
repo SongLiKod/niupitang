@@ -1,0 +1,93 @@
+package com.niupitang.core.design.component
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.theme.LocalSugarColors
+import com.niupitang.core.design.theme.SugarText
+import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskState
+import java.time.Instant
+
+@Composable
+fun SugarTaskCard(
+    task: Task,
+    now: Instant,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    val colors = LocalSugarColors.current
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable(onClick = onClick),
+    ) {
+        StateBar(
+            state = task.state,
+            enabled = task.enabled,
+            modifier = Modifier.fillMaxHeight(),
+        )
+        Spacer(Modifier.width(10.dp))
+        SugarCard(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            task.title,
+                            style = SugarText.topTitle.copy(fontSize = 17.sp),
+                            color = if (task.enabled) colors.ink else colors.ink2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        StrengthBadge(task.strengthLevel, alertTint = task.state == TaskState.AWAITING_ACK)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        task.ruleSummary(),
+                        color = colors.ink2,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val next = task.nextFireAt
+                    if (next != null && task.enabled) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = when (task.state) {
+                                TaskState.AWAITING_ACK -> "正在催办，等一个完成"
+                                TaskState.SNOOZED -> "已延后，${TimeText.countdown(next, now)} 后重来"
+                                else -> "还有 ${TimeText.countdown(next, now)}"
+                            },
+                            color = if (task.state == TaskState.AWAITING_ACK) colors.alert else colors.caramel,
+                            style = SugarText.mono.copy(fontSize = 12.sp),
+                        )
+                    } else if (!task.enabled) {
+                        Spacer(Modifier.height(3.dp))
+                        Text("已暂停，不会再响", color = colors.ink2, fontSize = 12.sp)
+                    }
+                }
+                trailing?.invoke()
+            }
+        }
+    }
+}

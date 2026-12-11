@@ -1,0 +1,97 @@
+package com.niupitang.domain.model
+
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+
+interface TaskRepository {
+    fun observeAll(): Flow<List<Task>>
+    fun observeEnabled(): Flow<List<Task>>
+    suspend fun get(id: Long): Task?
+    suspend fun getAll(): List<Task>
+    suspend fun getEnabled(): List<Task>
+    suspend fun getAwaitingAck(): List<Task>
+    suspend fun insert(task: Task): Long
+    suspend fun update(task: Task)
+    suspend fun updateAll(tasks: List<Task>)
+    suspend fun delete(id: Long)
+    suspend fun countLevel(level: StrengthLevel): Int
+}
+
+interface ReminderLogRepository {
+    fun observeAll(): Flow<List<ReminderLog>>
+    fun observeForTask(taskId: Long): Flow<List<ReminderLog>>
+    suspend fun add(log: ReminderLog): Long
+    suspend fun recent(limit: Int): List<ReminderLog>
+    suspend fun getAll(): List<ReminderLog>
+    suspend fun updateLatestLaunchResult(taskId: Long, result: LaunchResult)
+    suspend fun clear()
+}
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+    suspend fun current(): AppSettings
+    suspend fun update(transform: (AppSettings) -> AppSettings)
+}
+
+interface LocationPresetRepository {
+    fun observeAll(): Flow<List<LocationPreset>>
+    suspend fun getAll(): List<LocationPreset>
+    suspend fun upsert(preset: LocationPreset): Long
+    suspend fun delete(id: Long)
+}
+
+interface HolidayRepository {
+    /** 读取内置/已落库的节假日表；找不到年份时降级为仅周末。 */
+    suspend fun calendar(): com.niupitang.domain.model.HolidayData
+}
+
+interface AppLinkConfigRepository {
+    suspend fun config(): AppLinkConfig
+    suspend fun refresh(): Boolean
+}
+
+interface BackupRepository {
+    suspend fun exportJson(): String
+    suspend fun importJson(json: String): ImportSummary
+    suspend fun exportDiagnostics(): String
+}
+
+data class ImportSummary(val tasks: Int, val logs: Int, val replaced: Int)
+
+data class HolidayEntry(val date: String, val name: String, val type: HolidayType)
+
+enum class HolidayType { HOLIDAY, WORKDAY }
+
+data class HolidayData(val entries: List<HolidayEntry>, val updatedAt: Instant? = null) {
+    val byDate: Map<String, HolidayEntry> = entries.associateBy { it.date }
+    fun hasYear(year: Int): Boolean = entries.any { it.date.startsWith("$year-") }
+}
+
+data class AppLinkConfig(
+    val version: Int = 0,
+    val updatedAt: String = "",
+    val apps: List<AppLinkEntry> = emptyList(),
+)
+
+data class AppLinkEntry(
+    val pkg: String,
+    val label: String,
+    val primary: String? = null,
+    val fallbacks: List<String> = emptyList(),
+    val needsParam: List<String> = emptyList(),
+)
+
+interface InstalledAppsRepository {
+    suspend fun installedLaunchableApps(): List<InstalledApp>
+}
+
+/** 闹钟调度的领域抽象，实现位于 service:alarmcore。 */
+interface ReminderScheduler {
+    fun schedule(task: Task)
+    fun cancel(task: Task)
+    fun schedulePreAlert(task: Task)
+    fun cancelPreAlert(task: Task)
+
+    /** 立即终止该任务正在进行的催办循环与声音（通知由实现一并清理）。 */
+    fun stopNagging(taskId: Long)
+}

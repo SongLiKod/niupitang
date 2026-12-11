@@ -1,0 +1,87 @@
+package com.niupitang.data.database
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "task",
+    indices = [Index(value = ["next_fire_at"], name = "idx_task_next_fire")],
+)
+data class TaskEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "title") val title: String,
+    @ColumnInfo(name = "note") val note: String? = null,
+    @ColumnInfo(name = "enabled") val enabled: Boolean = true,
+    @ColumnInfo(name = "strength_level") val strengthLevel: String = "L2",
+    @ColumnInfo(name = "auto_escalate") val autoEscalate: Boolean = true,
+    @ColumnInfo(name = "nag_limit_daily") val nagLimitDaily: Int = 20,
+    @ColumnInfo(name = "force_loud") val forceLoud: Boolean = false,
+    @ColumnInfo(name = "state") val state: String = "SCHEDULED",
+    @ColumnInfo(name = "trigger_hour") val triggerHour: Int,
+    @ColumnInfo(name = "trigger_minute") val triggerMinute: Int,
+    @ColumnInfo(name = "rule_type") val ruleType: String,
+    @ColumnInfo(name = "weekdays_mask") val weekdaysMask: Int = 0,
+    @ColumnInfo(name = "interval_n") val intervalN: Int = 1,
+    @ColumnInfo(name = "interval_unit") val intervalUnit: String? = "DAY",
+    @ColumnInfo(name = "start_date") val startDate: String? = null,
+    @ColumnInfo(name = "end_date") val endDate: String? = null,
+    @ColumnInfo(name = "max_occurrences") val maxOccurrences: Int? = null,
+    @ColumnInfo(name = "done_occurrences") val doneOccurrences: Int = 0,
+    @ColumnInfo(name = "holiday_policy") val holidayPolicy: String = "IGNORE",
+    @ColumnInfo(name = "pre_alert_minutes") val preAlertMinutes: Int = 0,
+    @ColumnInfo(name = "repeat_interval_min") val repeatIntervalMin: Int = 5,
+    @ColumnInfo(name = "snooze_minutes") val snoozeMinutes: Int = 10,
+    @ColumnInfo(name = "app_package") val appPackage: String? = null,
+    @ColumnInfo(name = "app_deeplink") val appDeeplink: String? = null,
+    @ColumnInfo(name = "app_label") val appLabel: String? = null,
+    @ColumnInfo(name = "location_preset_id") val locationPresetId: Long? = null,
+    @ColumnInfo(name = "next_fire_at") val nextFireAt: Long? = null,
+    @ColumnInfo(name = "last_fire_at") val lastFireAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "reminder_log",
+    foreignKeys = [
+        ForeignKey(
+            entity = TaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["task_id"],
+            onDelete = ForeignKey.CASCADE,
+        )
+    ],
+    indices = [Index(value = ["task_id"])],
+)
+data class ReminderLogEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "task_id") val taskId: Long,
+    @ColumnInfo(name = "fired_at") val firedAt: Long,
+    @ColumnInfo(name = "expected_at") val expectedAt: Long? = null,
+    @ColumnInfo(name = "channel") val channel: String,
+    @ColumnInfo(name = "strength") val strength: String,
+    @ColumnInfo(name = "action") val action: String? = null,
+    @ColumnInfo(name = "attempt_no") val attemptNo: Int = 1,
+    @ColumnInfo(name = "launch_result") val launchResult: String? = null,
+    @ColumnInfo(name = "ack_at") val ackAt: Long? = null,
+)
+
+@Entity(tableName = "location_preset")
+data class LocationPresetEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "lat") val lat: Double,
+    @ColumnInfo(name = "lng") val lng: Double,
+    @ColumnInfo(name = "address") val address: String? = null,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(tableName = "holiday")
+data class HolidayEntity(
+    @PrimaryKey @ColumnInfo(name = "date") val date: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "type") val type: String,
+)
