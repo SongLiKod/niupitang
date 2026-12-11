@@ -33,6 +33,18 @@ object BuiltInReminderSounds {
             resId = R.raw.voice_clock_out,
         ),
         BuiltInReminderSound(
+            id = "meeting",
+            title = "开会啦",
+            line = "开会啦，快收收心。别让大家等你哦。",
+            resId = R.raw.voice_meeting,
+        ),
+        BuiltInReminderSound(
+            id = "leave_home",
+            title = "出门啦",
+            line = "要出门啦，钥匙手机带好哦。别落下小尾巴呀。",
+            resId = R.raw.voice_leave_home,
+        ),
+        BuiltInReminderSound(
             id = "rest_break",
             title = "该歇会儿啦",
             line = "忙这么久啦，起来活动一下嘛。喝口水，伸伸懒腰，好不好？",
@@ -43,6 +55,24 @@ object BuiltInReminderSounds {
             title = "喝水啦",
             line = "该喝水啦，嘴巴干不干呀？去接一杯，甜甜地喝一口。",
             resId = R.raw.voice_drink_water,
+        ),
+        BuiltInReminderSound(
+            id = "medicine",
+            title = "吃药啦",
+            line = "该吃药啦，别忘了哦。乖乖吃完，身体才会棒棒的。",
+            resId = R.raw.voice_medicine,
+        ),
+        BuiltInReminderSound(
+            id = "workout",
+            title = "运动啦",
+            line = "该运动啦，动起来嘛。出点汗，整个人都精神啦。",
+            resId = R.raw.voice_workout,
+        ),
+        BuiltInReminderSound(
+            id = "focus",
+            title = "专注啦",
+            line = "开始专注啦，手机先放一边。就二十五分钟，好不好？",
+            resId = R.raw.voice_focus,
         ),
         BuiltInReminderSound(
             id = "sleep",
