@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("niupitang.android.application")
     id("niupitang.android.compose")
@@ -5,12 +7,20 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val versionProperties = Properties().apply {
+    rootProject.file("version.properties").inputStream().use(::load)
+}
+val appVersionCode = versionProperties.getProperty("VERSION_CODE")?.trim()?.toIntOrNull()
+    ?: error("version.properties 缺少合法的 VERSION_CODE")
+val appVersionName = versionProperties.getProperty("VERSION_NAME")?.trim()?.takeIf(String::isNotEmpty)
+    ?: error("version.properties 缺少 VERSION_NAME")
+
 android {
     namespace = "com.niupitang.app"
     defaultConfig {
         applicationId = "com.niupitang.app"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
         vectorDrawables.useSupportLibrary = true
     }
     buildTypes {

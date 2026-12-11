@@ -57,6 +57,17 @@ Clean Architecture + MVI，多模块 Gradle（`build-logic` 约定插件）。
 
 `local.properties` 中的 `sdk.dir` 需指向本机 Android SDK。
 
+### 版本号
+
+App 版本号统一由根目录 [`version.properties`](version.properties) 管理：
+
+```properties
+VERSION_CODE=1
+VERSION_NAME=1.0.0
+```
+
+修改版本时只需改这个文件。APK 的 `versionCode` / `versionName`、设置页与关于页显示、共享代码中的 `AppVersion` 常量都会自动同步；CI 发布时也会校验 tag 必须为 `v{VERSION_NAME}`。
+
 ## 目录结构
 
 ```

@@ -1,6 +1,5 @@
 package com.niupitang.feature.settings
 
-import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,13 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.niupitang.core.common.AppVersion
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarPageBackground
@@ -40,10 +39,6 @@ fun AboutScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSugarColors.current
-    val context = LocalContext.current
-    val version = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull() ?: "1.0.0"
 
     SugarPageBackground(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -63,7 +58,7 @@ fun AboutScreen(
                             Column {
                                 Text("牛皮糖", style = SugarText.largeTitle, color = colors.ink)
                                 Text("黏住了，就甩不掉", color = colors.caramel, fontSize = 12.sp)
-                                Text("v$version", color = colors.ink2, fontSize = 11.sp)
+                                Text("v${AppVersion.NAME}", color = colors.ink2, fontSize = 11.sp)
                             }
                         }
                     }

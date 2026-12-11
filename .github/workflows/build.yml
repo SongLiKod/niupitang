@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布 tag（如 v1.2.0）。留空则仅构建上传 artifact，不打 Release。'
+        description: '发布 tag（必须与 version.properties 的 VERSION_NAME 一致，如 v1.2.0）。留空则仅构建上传 artifact，不打 Release。'
         required: false
         default: ''
         type: string
@@ -67,9 +67,25 @@ jobs:
     name: Android (APK)
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.app_version.outputs.name }}
+      versionCode: ${{ steps.app_version.outputs.code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Read app version
+        id: app_version
+        run: |
+          set -e
+          VERSION_NAME=$(sed -n 's/^VERSION_NAME=//p' version.properties | tr -d '\r')
+          VERSION_CODE=$(sed -n 's/^VERSION_CODE=//p' version.properties | tr -d '\r')
+          if [ -z "$VERSION_NAME" ] || ! [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]; then
+            echo "::error::version.properties 缺少合法的 VERSION_NAME / VERSION_CODE"
+            exit 1
+          fi
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -159,17 +175,22 @@ jobs:
             TAG="${GITHUB_REF#refs/tags/}"
             PRE="false"
           fi
+          EXPECTED_TAG="v${{ needs.android.outputs.version }}"
+          if [ "$TAG" != "$EXPECTED_TAG" ]; then
+            echo "::error::发布 tag $TAG 与 version.properties 中的 $EXPECTED_TAG 不一致，请先更新 VERSION_NAME。"
+            exit 1
+          fi
           if [[ "$TAG" == *-* ]]; then
             PRE="true"
           fi
           echo "name=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "version=${{ needs.android.outputs.version }}" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
 
       - name: Prepare release files
         run: |
           set -e
-          VERSION="${{ steps.tag.outputs.version }}"
+          VERSION="${{ needs.android.outputs.version }}"
           mkdir -p upload
           echo "Downloaded artifact tree:"
           find dist-artifacts -type f -print

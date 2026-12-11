@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.common.AppVersion
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
@@ -365,7 +366,7 @@ fun SettingsScreen(
                         },
                     )
                 }
-                item { SugarSettingRow("关于牛皮糖", "版本 1.0.0 · 隐私优先 · 无云端依赖", SugarIcons.Info, onClick = onAbout) }
+                item { SugarSettingRow("关于牛皮糖", "版本 ${AppVersion.NAME} · 隐私优先 · 无云端依赖", SugarIcons.Info, onClick = onAbout) }
                 item {
                     Text(
                         "本应用不会替你打卡、不会绕过风控；只负责提醒。开机重排、精确闹钟、电池白名单决定实际到达率。",
