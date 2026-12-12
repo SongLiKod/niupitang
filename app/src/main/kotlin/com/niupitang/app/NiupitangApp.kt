@@ -29,6 +29,7 @@ import com.niupitang.core.design.component.NavItem
 import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.feature.log.LogScreen
 import com.niupitang.feature.settings.AboutScreen
+import com.niupitang.feature.settings.AlarmStyleScreen
 import com.niupitang.feature.settings.LabScreen
 import com.niupitang.feature.settings.PermissionsScreen
 import com.niupitang.feature.settings.SettingsScreen
@@ -51,6 +52,7 @@ private object Routes {
     const val PERMISSIONS = "permissions"
     const val LAB = "lab"
     const val ABOUT = "about"
+    const val ALARM_STYLE = "alarm-style"
 
     fun detail(id: Long) = "task/$id"
     fun editor(id: Long? = null) = if (id == null || id <= 0L) "editor?taskId=-1" else "editor?taskId=$id"
@@ -125,6 +127,7 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                         onLevelInfo = { navController.navigate(Routes.LEVEL_INFO) },
                         onLab = { navController.navigate(Routes.LAB) },
                         onAbout = { navController.navigate(Routes.ABOUT) },
+                        onAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
                     )
                 }
                 composable(
@@ -182,6 +185,9 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                         onBack = { navController.popBackStack() },
                         onPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     )
+                }
+                composable(Routes.ALARM_STYLE) {
+                    AlarmStyleScreen(onBack = { navController.popBackStack() })
                 }
             }
             FloatingSugarNavBar(

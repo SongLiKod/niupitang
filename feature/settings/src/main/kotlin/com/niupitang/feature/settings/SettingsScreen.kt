@@ -50,6 +50,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AppVersion
 import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.alarm.displayName
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
@@ -88,6 +89,7 @@ fun SettingsScreen(
     onLevelInfo: () -> Unit,
     onLab: () -> Unit,
     onAbout: () -> Unit,
+    onAlarmStyle: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -243,6 +245,14 @@ fun SettingsScreen(
                         subtitle = soundSubtitle(settings.soundUri),
                         icon = SugarIcons.Bell,
                         onClick = { soundPickerOpen = true },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "全屏提醒动画",
+                        subtitle = "${settings.alarmVisualStyle.displayName} · 点进去预览和切换",
+                        icon = SugarIcons.Bell,
+                        onClick = onAlarmStyle,
                     )
                 }
                 item {

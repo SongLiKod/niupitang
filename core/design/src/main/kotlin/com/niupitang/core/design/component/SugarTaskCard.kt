@@ -81,6 +81,9 @@ fun SugarTaskCard(
                             color = if (task.state == TaskState.AWAITING_ACK) colors.alert else colors.caramel,
                             style = SugarText.mono.copy(fontSize = 12.sp),
                         )
+                    } else if (task.state == TaskState.DONE || task.state == TaskState.ARCHIVED) {
+                        Spacer(Modifier.height(3.dp))
+                        Text("已完成，可重新开启", color = colors.success, fontSize = 12.sp)
                     } else if (!task.enabled) {
                         Spacer(Modifier.height(3.dp))
                         Text("已暂停，不会再响", color = colors.ink2, fontSize = 12.sp)

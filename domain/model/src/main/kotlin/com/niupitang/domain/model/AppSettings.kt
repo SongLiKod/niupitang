@@ -4,10 +4,19 @@ enum class ThemeId { CARAMEL_PAPER, NIGHT_SUGAR, MINT_PAPER, INDIGO_NIGHT, CUSTO
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** 全屏提醒页的视觉方案；动画实现位于 core:design 的 AlarmVisualScene。 */
+enum class AlarmVisualStyle {
+    STICKY_THREAD,
+    CARAMEL_MELT,
+    MASCOT_THEATER,
+    THREAD_NET,
+}
+
 /** DataStore 中的全局配置。 */
 data class AppSettings(
     val themeId: ThemeId = ThemeId.CARAMEL_PAPER,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val alarmVisualStyle: AlarmVisualStyle = AlarmVisualStyle.STICKY_THREAD,
     val customSeedArgb: Long = 0xFFC87A33,
     val customBgArgb: Long = 0xFFF7F2E8,
     val defaultStrength: StrengthLevel = StrengthLevel.L2,

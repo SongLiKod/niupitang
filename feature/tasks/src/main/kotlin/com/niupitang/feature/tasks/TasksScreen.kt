@@ -21,6 +21,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -69,12 +71,21 @@ fun TasksScreen(
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
+    var pendingComplete by remember { mutableStateOf<Task?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
         if (navCollapsed == null) return@LaunchedEffect
         snapshotFlow {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold
         }.distinctUntilChanged().collect { navCollapsed.value = it }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is TasksEffect.Message -> snackbarHostState.showSnackbar(effect.text)
+            }
+        }
     }
     SugarPageBackground(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
@@ -87,7 +98,7 @@ fun TasksScreen(
                     SugarLargeTitle(
                         title = "全部任务",
                         scrollOffset = listState.firstVisibleItemScrollOffset,
-                        subtitle = "横滑：完成 / 暂停 · 点「···」删除",
+                        subtitle = "横滑：完成 / 暂停 · 完成前会再确认一次",
                     )
                 }
                 item {
@@ -121,7 +132,7 @@ fun TasksScreen(
                             task = task,
                             now = state.now,
                             onClick = { onOpenTask(task.id) },
-                            onComplete = { viewModel.complete(task) },
+                            onComplete = { pendingComplete = task },
                             onToggle = { viewModel.toggle(task) },
                             onDelete = { pendingDelete = task },
                         )
@@ -140,7 +151,27 @@ fun TasksScreen(
             ) {
                 Icon(SugarIcons.Add, "新建任务", modifier = Modifier.size(24.dp))
             }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 156.dp),
+            )
         }
+    }
+
+    pendingComplete?.let { task ->
+        SugarConfirmDialog(
+            title = "把「${task.title}」标记完成？",
+            message = "如果只是误滑，点取消。完成后也可以在「已完成」里重新开启。",
+            confirmText = "完成",
+            onConfirm = {
+                pendingComplete = null
+                viewModel.complete(task)
+            },
+            onDismiss = { pendingComplete = null },
+        )
     }
 
     pendingDelete?.let { task ->
@@ -168,6 +199,8 @@ private fun SwipeableTaskRow(
     onDelete: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
+    val terminal = task.state == com.niupitang.domain.model.TaskState.DONE ||
+        task.state == com.niupitang.domain.model.TaskState.ARCHIVED
     val swipeState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -204,7 +237,7 @@ private fun SwipeableTaskRow(
                 }
             },
             modifier = Modifier.padding(horizontal = SugarSpacing.page),
-            enableDismissFromStartToEnd = true,
+            enableDismissFromStartToEnd = !terminal,
             enableDismissFromEndToStart = true,
         ) {
             SugarTaskCard(
@@ -232,6 +265,8 @@ private fun TaskActionsMenu(
     onDelete: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
+    val terminal = task.state == com.niupitang.domain.model.TaskState.DONE ||
+        task.state == com.niupitang.domain.model.TaskState.ARCHIVED
     var expanded by remember { mutableStateOf(false) }
     Box {
         SugarIconButton(
@@ -245,19 +280,30 @@ private fun TaskActionsMenu(
             onDismissRequest = { expanded = false },
             containerColor = colors.surface,
         ) {
+            if (!terminal) {
+                DropdownMenuItem(
+                    text = { Text("完成", color = colors.ink) },
+                    leadingIcon = { Icon(SugarIcons.Check, null, tint = colors.success) },
+                    onClick = {
+                        expanded = false
+                        onComplete()
+                    },
+                )
+            }
             DropdownMenuItem(
-                text = { Text("完成", color = colors.ink) },
-                leadingIcon = { Icon(SugarIcons.Check, null, tint = colors.success) },
-                onClick = {
-                    expanded = false
-                    onComplete()
+                text = {
+                    Text(
+                        when {
+                            terminal -> "重新开启任务"
+                            task.enabled -> "暂停提醒"
+                            else -> "恢复提醒"
+                        },
+                        color = colors.ink,
+                    )
                 },
-            )
-            DropdownMenuItem(
-                text = { Text(if (task.enabled) "暂停提醒" else "恢复提醒", color = colors.ink) },
                 leadingIcon = {
                     Icon(
-                        if (task.enabled) SugarIcons.Pause else SugarIcons.Play,
+                        if (task.enabled && !terminal) SugarIcons.Pause else SugarIcons.Play,
                         null,
                         tint = colors.ink2,
                     )
