@@ -26,15 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
+import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarEmptyState
 import com.niupitang.core.design.component.SugarLargeTitle
 import com.niupitang.core.design.component.SugarOutlineButton
@@ -195,17 +196,11 @@ private fun HeroCountdown(state: TodayUiState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (pending != null) "它还在等你" else "下一次，糖会黏上来",
+                    if (pending != null) "它还在等你" else "下一次，糖丝正在收紧",
                     color = colors.ink2,
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                val target = pending?.nextFireAt ?: next?.nextFireAt
-                Text(
-                    text = target?.let { TimeText.countdown(it, state.now) } ?: "--:--",
-                    style = SugarText.countdown,
-                    color = if (pending != null) colors.alert else colors.ink,
-                )
                 Text(
                     text = when {
                         pending != null -> pending.title
@@ -215,19 +210,26 @@ private fun HeroCountdown(state: TodayUiState) {
                     color = colors.ink2,
                     fontSize = 13.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             MascotSugar(
                 stretch = pending?.let { StrengthPolicy.base(it.strengthLevel).mascotStretch } ?: 1.1f,
                 alertTint = pending != null,
                 modifier = Modifier
-                    .width(110.dp)
-                    .height(76.dp),
+                    .width(96.dp)
+                    .height(66.dp),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        SugarCountdown(
+            target = pending?.nextFireAt ?: next?.nextFireAt,
+            now = state.now,
+            alertTint = pending != null,
+        )
         Spacer(Modifier.height(6.dp))
         SugarThread(
-            modifier = Modifier.fillMaxWidth().height(26.dp),
+            modifier = Modifier.fillMaxWidth().height(24.dp),
             animated = pending != null,
             progress = 1f,
         )

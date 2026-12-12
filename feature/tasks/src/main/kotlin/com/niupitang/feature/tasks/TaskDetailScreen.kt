@@ -41,6 +41,7 @@ import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarConfirmDialog
+import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarIconButton
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
@@ -251,12 +252,7 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
                         fontSize = 12.sp,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    task.nextFireAt?.let { TimeText.countdown(it, now) } ?: "--:--",
-                    style = SugarText.countdownSmall,
-                    color = if (task.state == TaskState.AWAITING_ACK) colors.alert else colors.ink,
-                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     task.nextFireAt?.let { TimeText.dateTime(it) } ?: "没有下一次",
                     color = colors.ink2,
@@ -266,9 +262,15 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
             MascotSugar(
                 stretch = StrengthPolicy.base(task.strengthLevel).mascotStretch,
                 alertTint = task.state == TaskState.AWAITING_ACK,
-                modifier = Modifier.width(104.dp).height(72.dp),
+                modifier = Modifier.width(96.dp).height(66.dp),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        SugarCountdown(
+            target = task.nextFireAt,
+            now = now,
+            alertTint = task.state == TaskState.AWAITING_ACK,
+        )
         Spacer(Modifier.height(4.dp))
         SugarThread(Modifier.fillMaxWidth().height(24.dp), progress = 1f, animated = task.state == TaskState.AWAITING_ACK)
     }

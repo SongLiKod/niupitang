@@ -12,15 +12,30 @@ object TimeText {
     private val fullFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm", Locale.CHINA)
     private val logFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss", Locale.CHINA)
 
-    fun countdown(target: Instant, now: Instant): String {
+    data class CountdownParts(
+        val days: Long,
+        val hours: Int,
+        val minutes: Int,
+        val seconds: Int,
+    )
+
+    fun countdownParts(target: Instant, now: Instant): CountdownParts {
         val seconds = Duration.between(now, target).seconds.coerceAtLeast(0)
-        val days = seconds / 86_400
-        val hours = (seconds % 86_400) / 3_600
-        val minutes = (seconds % 3_600) / 60
-        val secs = seconds % 60
+        return CountdownParts(
+            days = seconds / 86_400,
+            hours = ((seconds % 86_400) / 3_600).toInt(),
+            minutes = ((seconds % 3_600) / 60).toInt(),
+            seconds = (seconds % 60).toInt(),
+        )
+    }
+
+    fun countdown(target: Instant, now: Instant): String {
+        val parts = countdownParts(target, now)
+        val hours = parts.hours.toString().padStart(2, '0')
+        val minutes = parts.minutes.toString().padStart(2, '0')
         return when {
-            days > 0 -> "${days}天 ${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}"
-            else -> "${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}"
+            parts.days > 0 -> "${parts.days}天 $hours:$minutes"
+            else -> "$hours:$minutes:${parts.seconds.toString().padStart(2, '0')}"
         }
     }
 
