@@ -338,7 +338,7 @@ fun SettingsScreen(
                     }
                 }
                 item {
-                    SugarSettingRow("导出诊断信息", "最近 50 条提醒记录，txt", SugarIcons.Info) {
+                    SugarSettingRow("导出诊断信息", "最近 50 条提醒 + 最近崩溃记录，txt", SugarIcons.Info) {
                         diagnosticLauncher.launch("niupitang-diagnostics.txt")
                     }
                 }
@@ -377,7 +377,11 @@ fun SettingsScreen(
                 item {
                     SugarSettingRow(
                         "发送诊断信息（需手动）",
-                        "崩溃与统计默认只存本地，开启后才允许手动发送",
+                        if (settings.crashReportOptIn) {
+                            "已开启：崩溃只存本地；导出诊断时再手动发送"
+                        } else {
+                            "已关闭：不保存崩溃日志；开启后才在本地留存"
+                        },
                         SugarIcons.Info,
                         trailing = {
                             Switch(
@@ -387,6 +391,20 @@ fun SettingsScreen(
                             )
                         },
                     )
+                }
+                if (state.crashReportCount > 0) {
+                    item {
+                        SugarSettingRow(
+                            "本地崩溃记录",
+                            "已保存 ${state.crashReportCount} 条，导出诊断信息时附带最近一条",
+                            SugarIcons.Info,
+                            trailing = {
+                                TextButton(onClick = viewModel::clearCrashReports) {
+                                    Text("清除", color = colors.alert, fontSize = 12.sp)
+                                }
+                            },
+                        )
+                    }
                 }
                 item { SugarSettingRow("关于牛皮糖", "版本 ${AppVersion.NAME} · 隐私优先 · 无云端依赖", SugarIcons.Info, onClick = onAbout) }
                 item {

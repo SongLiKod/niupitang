@@ -50,8 +50,9 @@ class AlarmOverlayController @Inject constructor(
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var current: Overlay? = null
-    private var poll: Runnable? = null
+
+    /** 每个任务一个独立悬浮窗，多个提醒可以同时显示，互不覆盖。 */
+    private val overlays = HashMap<Long, Overlay>()
     private var screenWakeLock: PowerManager.WakeLock? = null
 
     fun show(task: Task, attempt: Int) {
@@ -61,7 +62,7 @@ class AlarmOverlayController @Inject constructor(
             // 800ms 延迟期间用户可能已经完成/稍后/跳过，或 Activity 已经真正显示；
             // 这里必须再检查一次，否则会弹出「诈尸」提醒或多叠一层。
             if (AlarmDisplayState.isDismissed(task.id) || AlarmDisplayState.isShown(task.id)) return@post
-            hideInternal()
+            if (overlays.containsKey(task.id)) return@post
             runCatching { addOverlay(task, attempt) }
                 .onFailure { Toast.makeText(context, "悬浮窗提醒被系统拦住了", Toast.LENGTH_SHORT).show() }
         }
@@ -69,8 +70,11 @@ class AlarmOverlayController @Inject constructor(
 
     fun hide(taskId: Long? = null) {
         main.post {
-            if (taskId != null && current?.taskId != taskId) return@post
-            hideInternal()
+            if (taskId != null) {
+                removeOverlay(taskId)
+            } else {
+                hideAllInternal()
+            }
         }
     }
 
@@ -94,40 +98,41 @@ class AlarmOverlayController @Inject constructor(
             y = 0
         }
         wm.addView(root, params)
-        current = Overlay(task.id, root, wm)
+        val overlay = Overlay(task.id, root, wm, null)
+        overlays[task.id] = overlay
         acquireScreenWakeLock()
         startPolling(task.id)
     }
 
-    private fun hideInternal() {
-        poll?.let { main.removeCallbacks(it) }
-        poll = null
-        current?.let { overlay ->
-            runCatching { overlay.windowManager.removeView(overlay.view) }
-        }
-        current = null
-        runCatching {
-            if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
-        }
-        screenWakeLock = null
+    private fun removeOverlay(taskId: Long) {
+        val overlay = overlays.remove(taskId) ?: return
+        overlay.poll?.let { main.removeCallbacks(it) }
+        runCatching { overlay.windowManager.removeView(overlay.view) }
+        if (overlays.isEmpty()) releaseScreenWakeLock()
+    }
+
+    private fun hideAllInternal() {
+        overlays.keys.toList().forEach(::removeOverlay)
     }
 
     private fun startPolling(taskId: Long) {
         val runnable = object : Runnable {
             override fun run() {
-                if (current?.taskId != taskId) return
+                if (!overlays.containsKey(taskId)) return
                 if (AlarmDisplayState.isShown(taskId) ||
                     AlarmDisplayState.isDismissed(taskId) ||
                     !Settings.canDrawOverlays(context)
                 ) {
-                    hideInternal()
+                    removeOverlay(taskId)
                     return
                 }
                 main.postDelayed(this, 700L)
             }
         }
-        poll = runnable
-        main.postDelayed(runnable, 700L)
+        overlays[taskId]?.let { current ->
+            current.poll = runnable
+            main.postDelayed(runnable, 700L)
+        }
     }
 
     private fun buildView(task: Task, attempt: Int): View {
@@ -298,8 +303,16 @@ class AlarmOverlayController @Inject constructor(
             "niupitang:overlay",
         ).apply {
             setReferenceCounted(false)
-            runCatching { acquire(10 * 60 * 1000L) }
+            // 不设超时：提醒可能持续很久；最后一个悬浮窗关闭时统一释放。
+            runCatching { acquire() }
         }
+    }
+
+    private fun releaseScreenWakeLock() {
+        runCatching {
+            if (screenWakeLock?.isHeld == true) screenWakeLock?.release()
+        }
+        screenWakeLock = null
     }
 
     private fun primaryButton(label: String): Button = Button(context).apply {
@@ -377,6 +390,7 @@ class AlarmOverlayController @Inject constructor(
         val taskId: Long,
         val view: View,
         val windowManager: WindowManager,
+        var poll: Runnable? = null,
     )
 
     companion object {

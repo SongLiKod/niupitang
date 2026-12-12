@@ -54,6 +54,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun TodayScreen(
     onCreateTask: () -> Unit,
     onOpenTask: (Long) -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -114,6 +116,18 @@ fun TodayScreen(
                         onOpen = { onOpenTask(state.pending[index].id) },
                     )
                 }
+            }
+            state.punctualityWarning?.let { warning ->
+                item {
+                    PunctualityWarningCard(
+                        warning = warning,
+                        onOpenLog = onOpenLog,
+                        onOpenPermissions = onOpenPermissions,
+                    )
+                }
+            }
+            state.holidayStatus?.let { status ->
+                item { HolidayStatusCard(status) }
             }
             item {
                 Row(
@@ -216,6 +230,85 @@ private fun HeroCountdown(state: TodayUiState) {
             modifier = Modifier.fillMaxWidth().height(26.dp),
             animated = pending != null,
             progress = 1f,
+        )
+    }
+}
+
+@Composable
+private fun PunctualityWarningCard(
+    warning: PunctualityWarning,
+    onOpenLog: () -> Unit,
+    onOpenPermissions: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    SugarCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+    ) {
+        Text(
+            "最近提醒有点晚",
+            style = SugarText.topTitle.copy(fontSize = 16.sp),
+            color = colors.alert,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "近 7 天准点率 ${(warning.rate * 100).toInt()}%，" +
+                "${warning.totalCount} 次里有 ${warning.lateCount} 次晚于计划 10 秒以上。",
+            color = colors.ink,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
+        Text(
+            "常见原因是电池优化、精确闹钟权限或通知权限被系统收走。",
+            color = colors.ink2,
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SugarPrimaryButton(
+                text = "去权限自检",
+                onClick = onOpenPermissions,
+                modifier = Modifier.weight(1f),
+                icon = SugarIcons.Shield,
+            )
+            SugarOutlineButton(
+                text = "看记录",
+                onClick = onOpenLog,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HolidayStatusCard(status: HolidayStatus) {
+    val colors = LocalSugarColors.current
+    val lastYearText = status.lastCoveredYear?.let { "只到 $it 年" } ?: "还没加载成功"
+    val reason = when {
+        status.missingYears.isNotEmpty() && status.lastCoveredYear != null ->
+            "内置调休数据$lastYearText，${status.missingYears.joinToString("、") { "${it} 年" }}还没收录"
+        status.missingYears.isNotEmpty() -> "调休数据还没加载成功"
+        status.ageDays != null -> "调休数据已经 ${status.ageDays} 天没更新"
+        else -> "建议检查调休数据"
+    }
+    SugarCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+    ) {
+        Text(
+            "调休日历该更新了",
+            style = SugarText.topTitle.copy(fontSize = 16.sp),
+            color = colors.caramel,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "$reason。跨年任务可能把工作日当节假日，或反过来；更新版本后会继续向前补齐。",
+            color = colors.ink2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
         )
     }
 }

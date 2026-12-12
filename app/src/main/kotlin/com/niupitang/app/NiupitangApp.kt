@@ -100,6 +100,14 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                     TodayScreen(
                         onCreateTask = { navController.navigate(Routes.editor()) },
                         onOpenTask = { navController.navigate(Routes.detail(it)) },
+                        onOpenLog = {
+                            navController.navigate(Routes.LOG) {
+                                popUpTo(Routes.TODAY) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                     )
                 }
                 composable(Routes.TASKS) {

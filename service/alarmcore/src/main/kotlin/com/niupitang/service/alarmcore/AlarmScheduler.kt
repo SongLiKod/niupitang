@@ -12,7 +12,7 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** requestCode = taskId * 10 + kind（1=主提醒，2=预提醒，3=催办预留）。 */
+/** requestCode 由 NotificationFactory 的稳定哈希分配（1=主提醒，2=预提醒，3=催办预留）。 */
 @Singleton
 class AlarmScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -50,7 +50,7 @@ class AlarmScheduler @Inject constructor(
         val pi = pendingIntent(task.id, kind)
         val showIntent = PendingIntent.getActivity(
             context,
-            (task.id * 100).toInt() + kind,
+            notificationFactory.requestCode(task.id, 100 + kind),
             Intent().apply {
                 setClassName(context.packageName, "com.niupitang.feature.alarm.AlarmActivity")
                 putExtra("taskId", task.id)
@@ -93,7 +93,7 @@ class AlarmScheduler @Inject constructor(
         }
         return PendingIntent.getBroadcast(
             context,
-            (taskId * 10 + kind).toInt(),
+            notificationFactory.requestCode(taskId, kind),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

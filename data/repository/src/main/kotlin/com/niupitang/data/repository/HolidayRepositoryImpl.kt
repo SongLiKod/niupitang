@@ -24,19 +24,36 @@ class HolidayRepositoryImpl @Inject constructor(
 ) : HolidayRepository {
     private val mutex = Mutex()
     private var lastUpdatedAt: Instant? = null
+    private var builtIn: HolidayFile? = null
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun calendar(): HolidayData = mutex.withLock {
-        if (dao.count() == 0) seedBuiltIn()
+        ensureBuiltInData()
         val entries = dao.getAll().map { it.toDomain() }
         HolidayData(entries = entries, updatedAt = lastUpdatedAt)
     }
 
-    private suspend fun seedBuiltIn() {
-        val stream = HolidayRepositoryImpl::class.java.getResourceAsStream("/holidays_cn.json") ?: return
-        val text = stream.bufferedReader().use { it.readText() }
-        val file = runCatching { json.decodeFromString<HolidayFile>(text) }.getOrNull() ?: return
+    /**
+     * 内置数据每年会追加下一年；旧安装的库里只有往年数据。这里按日期补齐缺失项，
+     * 既不会删除用户已有数据，也能让升级后的调休表自动向前延伸。
+     */
+    private suspend fun ensureBuiltInData() {
+        val file = loadBuiltIn() ?: return
         lastUpdatedAt = file.updatedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-        dao.insertAll(file.days.map { HolidayEntity(it.date, it.name, it.type) })
+        val existing = dao.getAll().map { it.date }.toSet()
+        val missing = file.days.filter { it.date !in existing }
+        if (missing.isNotEmpty()) {
+            dao.insertAll(missing.map { HolidayEntity(it.date, it.name, it.type) })
+        }
+    }
+
+    private fun loadBuiltIn(): HolidayFile? {
+        builtIn?.let { return it }
+        val stream = HolidayRepositoryImpl::class.java.getResourceAsStream("/holidays_cn.json")
+            ?: return null
+        val text = stream.bufferedReader().use { it.readText() }
+        return runCatching { json.decodeFromString<HolidayFile>(text) }
+            .getOrNull()
+            ?.also { builtIn = it }
     }
 }

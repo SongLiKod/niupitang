@@ -37,7 +37,7 @@ object RuleEngine {
         val start = task.startDate
         if (start != null && date < start) date = start
 
-        repeat(MAX_LOOKAHEAD_DAYS) {
+        repeat(lookaheadDays(task)) {
             if (endDate != null && date > endDate) return null
             if (start != null && date < start) {
                 date = date.plusDays(1)
@@ -83,11 +83,31 @@ object RuleEngine {
             IntervalUnit.DAY -> ChronoUnit.DAYS.between(anchor, date) % n == 0L
             IntervalUnit.WEEK -> ChronoUnit.DAYS.between(anchor, date) % (7L * n) == 0L
             IntervalUnit.MONTH -> {
-                val months = ChronoUnit.MONTHS.between(anchor, date)
-                val targetDay = min(anchor.dayOfMonth, YearMonth.from(date).lengthOfMonth())
-                months % n == 0L && date.dayOfMonth == targetDay
+                // 按「年月」计算跨月数，而不是 ChronoUnit.MONTHS.between(anchor, date)：
+                // 后者在目标日被月末裁剪时会少算一个月，导致「每 2 个月」这类规则
+                // 在相邻月份也误匹配。例如 8/31 锚点、每 2 个月的规则不应命中 9/30。
+                val anchorMonth = YearMonth.from(anchor)
+                val dateMonth = YearMonth.from(date)
+                val months = ChronoUnit.MONTHS.between(anchorMonth, dateMonth)
+                val targetDay = min(anchor.dayOfMonth, dateMonth.lengthOfMonth())
+                months >= 0 && months % n == 0L && date.dayOfMonth == targetDay
             }
         }
+    }
+
+    /**
+     * 按规则跨度动态放宽前瞻窗口。固定 400 天会让「每 24/30 个月」的规则
+     * 在两次触发之间返回 null，看起来像任务被吞掉。
+     */
+    private fun lookaheadDays(task: Task): Int {
+        if (task.ruleType != RuleType.INTERVAL) return MAX_LOOKAHEAD_DAYS
+        val n = task.intervalN.coerceIn(1, 30).toLong()
+        val span = when (task.intervalUnit) {
+            IntervalUnit.DAY -> n + 1
+            IntervalUnit.WEEK -> n * 7 + 7
+            IntervalUnit.MONTH -> n * 31 + 31
+        }
+        return span.coerceAtMost(3L * 366L).toInt().coerceAtLeast(MAX_LOOKAHEAD_DAYS)
     }
 
     fun matchesHoliday(task: Task, date: LocalDate, calendar: HolidayCalendar): Boolean {

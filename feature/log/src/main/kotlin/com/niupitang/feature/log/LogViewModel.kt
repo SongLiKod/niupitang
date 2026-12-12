@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
+import com.niupitang.domain.model.REMINDER_LOG_RETENTION_DAYS
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,8 +14,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import javax.inject.Inject
 
@@ -41,7 +44,9 @@ class LogViewModel @Inject constructor(
     taskRepository: TaskRepository,
 ) : ViewModel() {
     val state: StateFlow<LogUiState> = combine(
-        logRepository.observeAll(),
+        logRepository.observeSince(
+            Instant.now().minus(REMINDER_LOG_RETENTION_DAYS, ChronoUnit.DAYS),
+        ),
         taskRepository.observeAll(),
     ) { logs, tasks ->
         val zone = ZoneId.systemDefault()
@@ -52,8 +57,15 @@ class LogViewModel @Inject constructor(
         val heatStart = lastWeekMonday.minusWeeks(4)
         val heatDays = (0 until 35).map { heatStart.plusDays(it.toLong()) }
         val logsByDay = logs.groupBy { it.firedAt.atZone(zone).toLocalDate() }
-        val reached = logs.count { it.expectedAt != null }
-        val onTime = logs.count { it.expectedAt != null && !it.delayed }
+        // 准点率按「一次提醒」而不是「一条日志」统计：同一 expectedAt 下的多次
+        // 催办/忽略日志只取最早触发的那一次，否则催得越多准点率看起来越差。
+        val occurrences = logs
+            .filter { it.expectedAt != null }
+            .groupBy { it.taskId to it.expectedAt }
+            .values
+            .mapNotNull { attempts -> attempts.minByOrNull { it.firedAt } }
+        val reached = occurrences.size
+        val onTime = occurrences.count { !it.delayed }
         val completes = logs.count { it.action == ReminderAction.COMPLETE }
         val ignores = logs.count { it.action == ReminderAction.IGNORED }
         val giveUps = logs.count { it.action == ReminderAction.GIVE_UP }

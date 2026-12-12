@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.AppLinkConfigRepository
 import com.niupitang.domain.model.BackupRepository
+import com.niupitang.domain.model.CrashReportRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
@@ -16,9 +17,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -28,6 +30,7 @@ data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val appLinkVersion: Int = 0,
     val busy: Boolean = false,
+    val crashReportCount: Int = 0,
 )
 
 sealed interface SettingsEffect {
@@ -40,13 +43,23 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val backupRepository: BackupRepository,
     private val appLinkConfigRepository: AppLinkConfigRepository,
+    private val crashReportRepository: CrashReportRepository,
     private val downgradeAll: DowngradeAllUseCase,
     private val rescheduleAll: RescheduleAllUseCase,
 ) : ViewModel() {
 
-    val state: StateFlow<SettingsUiState> = settingsRepository.settings
-        .map { SettingsUiState(settings = it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+    private val crashReportCount = MutableStateFlow(0)
+
+    val state: StateFlow<SettingsUiState> = combine(
+        settingsRepository.settings,
+        crashReportCount,
+    ) { settings, crashCount ->
+        SettingsUiState(settings = settings, crashReportCount = crashCount)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
+
+    init {
+        refreshCrashReports()
+    }
 
     private val _effects = Channel<SettingsEffect>(Channel.BUFFERED)
     val effects: Flow<SettingsEffect> = _effects.receiveAsFlow()
@@ -91,6 +104,16 @@ class SettingsViewModel @Inject constructor(
     fun refreshAppLinks() = viewModelScope.launch {
         val ok = appLinkConfigRepository.refresh()
         _effects.send(SettingsEffect.Toast(if (ok) "应用配置包已更新" else "没有更新，或没填配置地址"))
+    }
+
+    fun refreshCrashReports() = viewModelScope.launch {
+        crashReportCount.value = runCatching { crashReportRepository.reports().size }.getOrDefault(0)
+    }
+
+    fun clearCrashReports() = viewModelScope.launch {
+        runCatching { crashReportRepository.clear() }
+        crashReportCount.value = 0
+        _effects.send(SettingsEffect.Toast("本地崩溃记录已清除"))
     }
 
     fun setDefaultStrength(level: StrengthLevel) = update { it.copy(defaultStrength = level) }

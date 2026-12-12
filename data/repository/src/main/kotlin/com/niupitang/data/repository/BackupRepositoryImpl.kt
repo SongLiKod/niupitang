@@ -6,6 +6,7 @@ import com.niupitang.data.database.NiupitangDatabase
 import com.niupitang.data.database.ReminderLogDao
 import com.niupitang.data.database.TaskDao
 import com.niupitang.domain.model.BackupRepository
+import com.niupitang.domain.model.CrashReportRepository
 import com.niupitang.domain.model.ImportSummary
 import com.niupitang.domain.model.Task
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,7 @@ class BackupRepositoryImpl @Inject constructor(
     private val db: NiupitangDatabase,
     private val taskDao: TaskDao,
     private val logDao: ReminderLogDao,
+    private val crashReportRepository: CrashReportRepository,
 ) : BackupRepository {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -144,6 +146,14 @@ class BackupRepositoryImpl @Inject constructor(
                         "第${log.attemptNo}次 | ${log.channel} | ${log.action ?: "待响应"} | " +
                         "延迟=${log.expectedAt?.let { (log.firedAt - it) / 1000 } ?: "-"}s"
                 )
+            }
+            appendLine()
+            appendLine("—— 最近一条崩溃记录（开启崩溃留存时才有） ——")
+            val crash = crashReportRepository.latest()
+            if (crash == null) {
+                appendLine("无")
+            } else {
+                appendLine(crash.content)
             }
         }
     }
