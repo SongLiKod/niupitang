@@ -14,6 +14,7 @@ import com.niupitang.domain.usecase.GiveUpTodayUseCase
 import com.niupitang.domain.usecase.SkipTodayUseCase
 import com.niupitang.domain.usecase.SnoozeTaskUseCase
 import com.niupitang.domain.usecase.ToggleTaskEnabledUseCase
+import com.niupitang.domain.usecase.ToggleTaskResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -93,7 +94,15 @@ class TaskDetailViewModel @Inject constructor(
         _effects.send(TaskDetailEffect.Message("记一次投降，不算完成。"))
     }
 
-    fun toggle() = viewModelScope.launch { toggleEnabled(taskId) }
+    fun toggle() = viewModelScope.launch {
+        when (toggleEnabled(taskId)) {
+            ToggleTaskResult.REOPENED ->
+                _effects.send(TaskDetailEffect.Message("已重新开启，等待下一次提醒"))
+            ToggleTaskResult.REOPEN_FAILED ->
+                _effects.send(TaskDetailEffect.Message("重新开启失败：截止日期已过或没有可用的下次时间，请先编辑任务"))
+            else -> Unit
+        }
+    }
 
     fun delete() = viewModelScope.launch {
         deleteTask(taskId)

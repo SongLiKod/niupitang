@@ -12,11 +12,10 @@ import android.provider.Settings
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.niupitang.core.common.AppLogger
-import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.GateResult
 import com.niupitang.domain.engine.NagGate
-import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.engine.SoundMode
+import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.ReminderChannel
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
@@ -37,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -53,62 +53,104 @@ class ReminderService : Service() {
     @Inject lateinit var logIgnored: LogIgnoredUseCase
     @Inject lateinit var logger: AppLogger
     @Inject lateinit var commandBus: ReminderCommandBus
+    @Inject lateinit var unlockCoordinator: UnlockReminderCoordinator
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val jobs = java.util.concurrent.ConcurrentHashMap<Long, Job>()
+    private val jobs = ConcurrentHashMap<Long, Job>()
+
+    /** 每个任务当前的模型与催办次数；解锁复现时按任务恢复，不串台。 */
+    private val activeTasks = ConcurrentHashMap<Long, Task>()
+    private val activeAttempts = ConcurrentHashMap<Long, Int>()
+
+    /** 前台服务只能挂一条通知；这里缓存每个任务的通知，任务切换时重新提升。 */
+    private val activeNotifications = ConcurrentHashMap<Int, Notification>()
+
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        instance = this
         notificationFactory.createChannels()
+        runCatching { unlockCoordinator.ensureRegistered() }
         scope.launch {
             commandBus.stops.collect { taskId -> stopTask(taskId) }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP_ALL) {
-            stopEverything()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP_ALL -> {
+                stopEverything()
+                return START_NOT_STICKY
+            }
+            ACTION_REPRESENT -> {
+                val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (taskId <= 0L) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                // 用 startForegroundService 拉起时必须尽快 startForeground。
+                startForegroundCompat(placeholderId(taskId), placeholder(taskId))
+                if (jobs[taskId]?.isActive == true) {
+                    scope.launch {
+                        runCatching { present(taskId) }
+                            .onFailure { logger.e(TAG, "represent failed", it) }
+                    }
+                } else {
+                    startJob(taskId, 1)
+                }
+                return START_STICKY
+            }
         }
+
         val taskId = intent?.getLongExtra(EXTRA_TASK_ID, -1L) ?: -1L
         if (taskId <= 0L) {
             stopSelf()
             return START_NOT_STICKY
         }
         val attempt = intent?.getIntExtra(EXTRA_ATTEMPT, 1) ?: 1
-        val foregroundId = notificationFactory.notificationId(taskId) + FOREGROUND_PLACEHOLDER_OFFSET
-        startForegroundCompat(foregroundId, placeholder(taskId))
-        if (jobs[taskId]?.isActive == true) return START_STICKY
+        if (jobs[taskId]?.isActive == true) {
+            // 同一任务重复启动：保留已有催办循环，只确保前台通知还在。
+            val id = notificationFactory.notificationId(taskId)
+            val notification = activeNotifications[id] ?: placeholder(taskId)
+            activeNotifications.putIfAbsent(id, notification)
+            startForegroundCompat(id, notification)
+            return START_STICKY
+        }
+        startForegroundCompat(placeholderId(taskId), placeholder(taskId))
+        startJob(taskId, attempt)
+        return START_STICKY
+    }
+
+    private fun startJob(taskId: Long, attempt: Int) {
         jobs[taskId] = scope.launch {
             try {
                 runCatching { startTask(taskId, attempt) }
                     .onFailure { logger.e(TAG, "startTask failed", it) }
             } finally {
                 // 完成/稍后/跳过/删除后，循环退出必须立刻收声，不能等 Service 销毁。
-                ringtonePlayer.stop()
+                activeTasks.remove(taskId)
+                activeAttempts.remove(taskId)
+                ringtonePlayer.stop(taskId)
                 activityLauncher.cancel(taskId)
-            }
-            jobs.remove(taskId)
-            if (jobs.isEmpty()) {
-                stopForegroundDetach()
-                stopSelf()
+                activeNotifications.remove(notificationFactory.notificationId(taskId))
+                jobs.remove(taskId)
+                syncForeground()
             }
         }
-        return START_STICKY
     }
 
     private fun stopTask(taskId: Long) {
         jobs.remove(taskId)?.cancel()
-        ringtonePlayer.stop()
+        activeTasks.remove(taskId)
+        activeAttempts.remove(taskId)
+        ringtonePlayer.stop(taskId)
         activityLauncher.cancel(taskId)
         notificationFactory.cancelAll(taskId)
-        if (jobs.isEmpty()) {
-            stopForegroundDetach()
-            stopSelf()
-        }
+        activeNotifications.remove(notificationFactory.notificationId(taskId))
+        syncForeground()
     }
 
     private suspend fun startTask(taskId: Long, initialAttempt: Int) {
@@ -127,15 +169,19 @@ class ReminderService : Service() {
         acquireWakeLock()
         val awaiting = task.copy(state = TaskState.AWAITING_ACK, lastFireAt = now, updatedAt = now)
         taskRepository.update(awaiting)
+        activeTasks[taskId] = awaiting
+        activeAttempts[taskId] = initialAttempt
         val plan = StrengthPolicy.presentation(awaiting, initialAttempt)
         val gate = nagGate.decide(awaiting, plan)
         when (gate) {
-            is GateResult.Silent -> ringtonePlayer.stop()
+            is GateResult.Silent -> ringtonePlayer.stop(taskId)
             is GateResult.Delay -> {
                 delay(60_000)
-                ringtonePlayer.play(plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud)
+                ringtonePlayer.play(taskId, plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud)
             }
-            is GateResult.Normal -> ringtonePlayer.play(plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud)
+            is GateResult.Normal -> ringtonePlayer.play(
+                taskId, plan.sound, soundUri(awaiting), scope, forceLoud = awaiting.forceLoud,
+            )
         }
         val effectivePlan = when (gate) {
             is GateResult.Silent -> gate.plan
@@ -152,6 +198,7 @@ class ReminderService : Service() {
             // 先作为普通通知投递一次，让 SystemUI 走完整的 ranking/FSI 流程；
             // 再把它挂成前台通知，避免某些 ROM 对 startForeground 更新不触发全屏。
             notificationFactory.notify(actualId, actual)
+            activeNotifications[actualId] = actual
             startForegroundCompat(actualId, actual)
         }.onFailure { logger.e(TAG, "startForeground(actual) failed", it) }
         if (effectivePlan.fullScreen &&
@@ -160,8 +207,16 @@ class ReminderService : Service() {
         ) {
             runCatching {
                 notificationFactory.notify(
-                    9800 + (taskId % 100).toInt(),
+                    notificationFactory.permissionNotificationId(taskId),
                     notificationFactory.fullScreenPermissionNotification(),
+                )
+            }
+        }
+        if (effectivePlan.bypassDnd && !notificationFactory.dndAccessGranted()) {
+            runCatching {
+                notificationFactory.notify(
+                    notificationFactory.dndPermissionNotificationId(taskId),
+                    notificationFactory.dndPermissionNotification(),
                 )
             }
         }
@@ -194,6 +249,8 @@ class ReminderService : Service() {
         while (scope.isActive) {
             val task = taskRepository.get(initialTask.id) ?: break
             if (task.state != TaskState.AWAITING_ACK) break
+            activeTasks[task.id] = task
+            activeAttempts[task.id] = attempt
             val wait = StrengthPolicy.interval(task, attempt)
             if (!awaitStateOrTimeout(task.id, wait.toMillis())) break
             attempt++
@@ -208,26 +265,60 @@ class ReminderService : Service() {
                 val refreshed = taskRepository.get(task.id) ?: break
                 gate = nagGate.decide(refreshed, plan)
             }
+            activeAttempts[task.id] = attempt
             when (gate) {
                 is GateResult.Silent -> {
-                    ringtonePlayer.stop()
+                    ringtonePlayer.stop(task.id)
                     notificationFactory.notify(
                         notificationFactory.notificationId(task.id),
                         notificationFactory.ongoingNotification(task, gate.plan, attempt),
                     )
                 }
                 is GateResult.Normal -> {
-                    ringtonePlayer.play(gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
-                    notificationFactory.notify(
-                        notificationFactory.notificationId(task.id),
-                        notificationFactory.ongoingNotification(task, gate.plan, attempt),
-                    )
+                    ringtonePlayer.play(task.id, gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
+                    val notification = notificationFactory.ongoingNotification(task, gate.plan, attempt)
+                    activeNotifications[notificationFactory.notificationId(task.id)] = notification
+                    notificationFactory.notify(notificationFactory.notificationId(task.id), notification)
                     if (gate.plan.fullScreen) activityLauncher.show(task, attempt)
                 }
                 is GateResult.Delay -> Unit
             }
+            if (plan.bypassDnd && !notificationFactory.dndAccessGranted()) {
+                runCatching {
+                    notificationFactory.notify(
+                        notificationFactory.dndPermissionNotificationId(task.id),
+                        notificationFactory.dndPermissionNotification(),
+                    )
+                }
+            }
             logIgnored(task, attempt, if (plan.fullScreen) ReminderChannel.FULLSCREEN else ReminderChannel.NOTIFICATION)
         }
+    }
+
+    /**
+     * 每次解锁复现：不新建日志、不重置数据库，只把当前任务的呈现重新拉起来。
+     * 由 [UnlockReminderCoordinator] 在 ACTION_USER_PRESENT 时触发。
+     */
+    private suspend fun present(taskId: Long) {
+        val task = activeTasks[taskId] ?: taskRepository.get(taskId) ?: return
+        if (!task.enabled || task.state != TaskState.AWAITING_ACK) return
+        val attempt = activeAttempts[taskId] ?: 1
+        val plan = when (val gate = nagGate.decide(task, StrengthPolicy.presentation(task, attempt))) {
+            is GateResult.Silent -> gate.plan
+            is GateResult.Delay -> gate.plan
+            is GateResult.Normal -> gate.plan
+        }
+        if (plan.fullScreen) activityLauncher.show(task, attempt)
+        if (plan.sound == SoundMode.NONE) {
+            ringtonePlayer.stop(taskId)
+        } else {
+            ringtonePlayer.play(taskId, plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
+        }
+        val id = notificationFactory.notificationId(taskId)
+        val notification = notificationFactory.ongoingNotification(task, plan, attempt)
+        activeNotifications[id] = notification
+        notificationFactory.notify(id, notification)
+        startForegroundCompat(id, notification)
     }
 
     private suspend fun awaitStateOrTimeout(taskId: Long, millis: Long): Boolean {
@@ -243,7 +334,7 @@ class ReminderService : Service() {
     }
 
     private suspend fun downgradeToSticky(task: Task, attempt: Int) {
-        ringtonePlayer.stop()
+        ringtonePlayer.stop(task.id)
         val plan = StrengthPolicy.base(task.strengthLevel)
         notificationFactory.notify(
             notificationFactory.notificationId(task.id),
@@ -256,6 +347,8 @@ class ReminderService : Service() {
         val fake = Task(id = taskId, title = "提醒")
         return notificationFactory.ongoingNotification(fake, StrengthPolicy.base(fake.strengthLevel), 1)
     }
+
+    private fun placeholderId(taskId: Long): Int = notificationFactory.notificationId(taskId) + FOREGROUND_PLACEHOLDER_OFFSET
 
     private suspend fun soundUri(task: Task): String? {
         val global = runCatching { settingsRepository.current().soundUri }.getOrNull()
@@ -271,9 +364,21 @@ class ReminderService : Service() {
         ServiceCompat.startForeground(this, id, notification, type)
     }
 
-    private fun stopForegroundDetach() {
-        // 完成/稍后/跳过/删除后通知也必须消失；DETACH 会把常驻通知留在通知栏。
-        stopForeground(STOP_FOREGROUND_REMOVE)
+    /**
+     * 前台服务只有一条通知。某个任务结束后，把剩余任务中的任意一条重新提升为
+     * 前台通知；全部结束后再停掉前台并关闭服务。
+     */
+    private fun syncForeground() {
+        if (jobs.isEmpty()) {
+            activeNotifications.clear()
+            releaseWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        acquireWakeLock()
+        val entry = activeNotifications.entries.firstOrNull() ?: return
+        startForegroundCompat(entry.key, entry.value)
     }
 
     private fun acquireWakeLock() {
@@ -281,15 +386,28 @@ class ReminderService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "niupitang:reminder").apply {
             setReferenceCounted(false)
-            runCatching { acquire(10 * 60 * 1000L) }
+            // 不设 10 分钟超时：L4 催办可能持续更久，超时会让 CPU 在提醒中途睡回去。
+            // 最后一个任务结束时由 [releaseWakeLock] 统一释放。
+            runCatching { acquire() }
         }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        }
+        wakeLock = null
     }
 
     private fun stopEverything() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
-        ringtonePlayer.stop()
+        activeTasks.clear()
+        activeAttempts.clear()
+        activeNotifications.clear()
+        ringtonePlayer.stopAll()
         activityLauncher.cancelAll()
+        releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -303,12 +421,14 @@ class ReminderService : Service() {
     }
 
     override fun onDestroy() {
+        instance = null
         jobs.values.forEach { it.cancel() }
-        ringtonePlayer.stop()
+        activeTasks.clear()
+        activeAttempts.clear()
+        activeNotifications.clear()
+        ringtonePlayer.stopAll()
         activityLauncher.cancelAll()
-        runCatching {
-            if (wakeLock?.isHeld == true) wakeLock?.release()
-        }
+        releaseWakeLock()
         scope.cancel()
         super.onDestroy()
     }
@@ -317,8 +437,12 @@ class ReminderService : Service() {
         private const val TAG = "ReminderService"
         private const val FOREGROUND_PLACEHOLDER_OFFSET = 100_000
         const val ACTION_STOP_ALL = "com.niupitang.action.STOP_ALL"
+        const val ACTION_REPRESENT = "com.niupitang.action.REPRESENT"
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_ATTEMPT = "attempt"
+
+        @Volatile
+        private var instance: ReminderService? = null
 
         fun intentFor(context: Context, taskId: Long, attempt: Int = 1): Intent =
             Intent(context, ReminderService::class.java).apply {
@@ -328,6 +452,26 @@ class ReminderService : Service() {
 
         fun start(context: Context, taskId: Long, attempt: Int = 1) {
             runCatching { ContextCompat.startForegroundService(context, intentFor(context, taskId, attempt)) }
+        }
+
+        /**
+         * 提醒服务正在为这个任务催办时，只触发一次「重新呈现」，不新建日志、
+         * 不重置催办次数。返回 false 表示服务不在，由调用方走正常恢复链路。
+         */
+        fun presentIfRunning(context: Context, taskId: Long, attempt: Int? = null): Boolean {
+            val service = instance ?: return false
+            if (!service.activeTasks.containsKey(taskId)) return false
+            return runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, ReminderService::class.java).apply {
+                        action = ACTION_REPRESENT
+                        putExtra(EXTRA_TASK_ID, taskId)
+                        if (attempt != null) putExtra(EXTRA_ATTEMPT, attempt)
+                    },
+                )
+                true
+            }.getOrDefault(false)
         }
 
         fun stopAll(context: Context) {

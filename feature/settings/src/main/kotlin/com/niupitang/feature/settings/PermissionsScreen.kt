@@ -109,6 +109,10 @@ fun PermissionsScreen(
                                     "overlay" -> context.startActivity(
                                         Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
                                     )
+                                    "dnd" -> startActivitySafely(
+                                        context,
+                                        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS),
+                                    )
                                     "battery" -> context.startActivity(batterySettings(context.packageName))
                                     "location" -> context.startActivity(
                                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))

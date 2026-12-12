@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.niupitang.domain.model.AppSettings
+import com.niupitang.domain.model.AlarmVisualStyle
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
@@ -33,6 +34,7 @@ class SettingsRepositoryImpl @Inject constructor(
     private object Keys {
         val themeId = stringPreferencesKey("theme_id")
         val themeMode = stringPreferencesKey("theme_mode")
+        val alarmVisualStyle = stringPreferencesKey("alarm_visual_style")
         val customSeed = longPreferencesKey("custom_seed")
         val customBg = longPreferencesKey("custom_bg")
         val defaultStrength = stringPreferencesKey("default_strength")
@@ -67,6 +69,7 @@ class SettingsRepositoryImpl @Inject constructor(
             val next = transform(prefs.toSettings())
             prefs[Keys.themeId] = next.themeId.name
             prefs[Keys.themeMode] = next.themeMode.name
+            prefs[Keys.alarmVisualStyle] = next.alarmVisualStyle.name
             prefs[Keys.customSeed] = next.customSeedArgb
             prefs[Keys.customBg] = next.customBgArgb
             prefs[Keys.defaultStrength] = next.defaultStrength.name
@@ -94,6 +97,9 @@ class SettingsRepositoryImpl @Inject constructor(
         return AppSettings(
             themeId = this[Keys.themeId]?.let { runCatching { ThemeId.valueOf(it) }.getOrNull() } ?: defaults.themeId,
             themeMode = this[Keys.themeMode]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: defaults.themeMode,
+            alarmVisualStyle = this[Keys.alarmVisualStyle]?.let {
+                runCatching { AlarmVisualStyle.valueOf(it) }.getOrNull()
+            } ?: defaults.alarmVisualStyle,
             customSeedArgb = this[Keys.customSeed] ?: defaults.customSeedArgb,
             customBgArgb = this[Keys.customBg] ?: defaults.customBgArgb,
             defaultStrength = this[Keys.defaultStrength]?.let {

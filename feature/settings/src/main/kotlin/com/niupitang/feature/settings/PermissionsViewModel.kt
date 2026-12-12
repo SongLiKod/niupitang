@@ -12,6 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import com.niupitang.domain.engine.CHANNEL_ONGOING
+import com.niupitang.service.alarmcore.NotificationFactory
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ data class PermissionStatus(
 @HiltViewModel
 class PermissionsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val notificationFactory: NotificationFactory,
 ) : ViewModel() {
     private val _statuses = MutableStateFlow(emptyList<PermissionStatus>())
     val statuses: StateFlow<List<PermissionStatus>> = _statuses.asStateFlow()
@@ -38,6 +40,8 @@ class PermissionsViewModel @Inject constructor(
     init { refresh() }
 
     fun refresh() {
+        // 用户可能刚授予「勿扰访问权限」，此时补建穿透渠道。
+        runCatching { notificationFactory.createChannels() }
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -48,6 +52,7 @@ class PermissionsViewModel @Inject constructor(
         } else true
         val overlay = Settings.canDrawOverlays(context)
         val battery = pm.isIgnoringBatteryOptimizations(context.packageName)
+        val dnd = runCatching { nm.isNotificationPolicyAccessGranted }.getOrDefault(false)
         val channel = nm.getNotificationChannel(CHANNEL_ONGOING)
         // 全屏 Intent 只有在渠道重要性为 HIGH 时才会被系统放行；
         // 仅「未关闭」还不够，必须明确检查 >= HIGH。
@@ -84,6 +89,12 @@ class PermissionsViewModel @Inject constructor(
                 "悬浮窗兜底",
                 "系统拦截后台弹页时，直接把完整提醒页画在屏幕上；拉丝/糊住档建议开启。",
                 if (overlay) PermissionState.OK else PermissionState.MISSING,
+            ),
+            PermissionStatus(
+                "dnd",
+                "勿扰穿透（糊住档）",
+                "糊住档会申请穿透勿扰；未授权时降级为普通高重要性提醒，不会静默失败。",
+                if (dnd) PermissionState.OK else PermissionState.MISSING,
             ),
             PermissionStatus(
                 "battery",

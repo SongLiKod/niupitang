@@ -29,18 +29,7 @@ class NotificationFactory @Inject constructor(
     private val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     fun createChannels() {
-        val ongoing = NotificationChannel(
-            CHANNEL_ONGOING,
-            "提醒进行中",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "不可划掉的强提醒；只有完成、稍后或跳过才会停止"
-            setShowBadge(true)
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0, 350, 220, 350)
-            setSound(null, null)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
+        val ongoing = ongoingChannel(CHANNEL_ONGOING, "提醒进行中")
         val pre = NotificationChannel(
             CHANNEL_PRE,
             "预提醒",
@@ -71,14 +60,56 @@ class NotificationFactory @Inject constructor(
             setShowBadge(false)
         }
         manager.createNotificationChannels(listOf(ongoing, pre, digest, health, guard))
+        // 穿透勿扰渠道需要「勿扰访问权限」。权限拿到后再创建，避免渠道在
+        // 无权限时以 bypassDnd=false 固化，之后无法调高。
+        ensureBypassChannel()
         // 老版本使用 alarm_ongoing；它的重要性可能已被设为非 HIGH，导致
         // Full-Screen Intent 被系统静默忽略。清掉旧渠道，避免两套同名渠道。
         runCatching { manager.deleteNotificationChannel("alarm_ongoing") }
     }
 
+    private fun ongoingChannel(id: String, title: String): NotificationChannel =
+        NotificationChannel(id, title, NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "不可划掉的强提醒；只有完成、稍后或跳过才会停止"
+            setShowBadge(true)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            setSound(null, null)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+    private fun ensureBypassChannel() {
+        if (!dndAccessGranted()) return
+        if (manager.getNotificationChannel(CHANNEL_ONGOING_BYPASS) != null) return
+        runCatching {
+            manager.createNotificationChannel(
+                ongoingChannel(CHANNEL_ONGOING_BYPASS, "提醒进行中（穿透勿扰）").apply {
+                    setBypassDnd(true)
+                }
+            )
+        }
+    }
+
+    /** 是否已授予「勿扰访问权限」。未授权时 L4 降级为普通高优先级提醒。 */
+    fun dndAccessGranted(): Boolean =
+        runCatching { manager.isNotificationPolicyAccessGranted }.getOrDefault(false)
+
+    private fun canUseBypassChannel(): Boolean {
+        if (!dndAccessGranted()) return false
+        ensureBypassChannel()
+        return runCatching {
+            manager.getNotificationChannel(CHANNEL_ONGOING_BYPASS)?.canBypassDnd() == true
+        }.getOrDefault(false)
+    }
+
     fun ongoingNotification(task: Task, presentation: Presentation, attempt: Int): Notification {
         val content = alarmPendingIntent(task.id, attempt, 100)
-        val builder = NotificationCompat.Builder(context, presentation.channelId)
+        val channelId = if (presentation.bypassDnd && canUseBypassChannel()) {
+            CHANNEL_ONGOING_BYPASS
+        } else {
+            presentation.channelId
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_sugar)
             .setContentTitle(if (presentation.alertTint) "还在等你" else task.title)
             .setContentText(nagText(task, attempt))
@@ -206,6 +237,26 @@ class NotificationFactory @Inject constructor(
             .build()
     }
 
+    /** L4 申请了穿透勿扰但用户还没授权：给一个可点击去授权的入口，不静默失败。 */
+    fun dndPermissionNotification(): Notification {
+        val settingsIntent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = PendingIntent.getActivity(
+            context,
+            REQUEST_DND_PERMISSION,
+            settingsIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, "system_health")
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("糊住档还没拿到「勿扰穿透」权限")
+            .setContentText("点一下允许牛皮糖访问勿扰设置；否则只能按普通提醒响铃。")
+            .setContentIntent(pi)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+    }
+
     @android.annotation.SuppressLint("MissingPermission")
     fun notify(id: Int, notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -223,16 +274,46 @@ class NotificationFactory @Inject constructor(
 
     fun cancelAll(taskId: Long) {
         cancel(notificationId(taskId))
+        cancel(preAlertNotificationId(taskId))
+        cancel(permissionNotificationId(taskId))
+        cancel(dndPermissionNotificationId(taskId))
+        // 兼容旧版本已经发出的通知 ID，升级后也不会残留。
+        cancel(9000 + (taskId % 1000).toInt())
         cancel(9100 + taskId.toInt())
+        cancel(9500 + (taskId % 100).toInt())
         cancel(9800 + (taskId % 100).toInt())
     }
 
     companion object {
         const val CHANNEL_GUARD = "system_guard"
+        const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
         const val GUARD_NOTIFICATION_ID = 7002
+        private const val REQUEST_DND_PERMISSION = 7003
     }
 
-    fun notificationId(taskId: Long): Int = 9000 + (taskId % 1000).toInt()
+    fun notificationId(taskId: Long): Int = 0x10000000 or stableId(taskId)
+
+    fun preAlertNotificationId(taskId: Long): Int = 0x20000000 or stableId(taskId)
+
+    /** 全屏/勿扰权限等与任务绑定的健康通知，任务结束后一并清理。 */
+    fun permissionNotificationId(taskId: Long): Int = 0x30000000 or stableId(taskId)
+
+    fun dndPermissionNotificationId(taskId: Long): Int = 0x31000000 or stableId(taskId)
+
+    /** 把 Long taskId 稳定折叠成 28 位；避免 taskId % 100 带来的跨任务通知串号。 */
+    private fun stableId(taskId: Long): Int {
+        var x = taskId xor (taskId ushr 32)
+        x *= 0x9E3779B97F4A7C15uL.toLong()
+        x = x xor (x ushr 32)
+        return x.toInt() and 0x0FFFFFFF
+    }
+
+    /**
+     * PendingIntent requestCode：任务维度用稳定哈希，再叠加用途槽位，
+     * 避免 `taskId % 100` 在任务多时相互覆盖。
+     */
+    fun requestCode(taskId: Long, slot: Int): Int =
+        (stableId(taskId) xor (slot * 0x01000000)) and 0x7FFFFFFF
 
     private fun alarmPendingIntent(taskId: Long, attempt: Int, requestBase: Int): PendingIntent {
         val intent = Intent().apply {
@@ -243,7 +324,7 @@ class NotificationFactory @Inject constructor(
         }
         return PendingIntent.getActivity(
             context,
-            requestBase + (taskId % 100).toInt(),
+            requestCode(taskId, requestBase),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -257,7 +338,7 @@ class NotificationFactory @Inject constructor(
         }
         val pi = PendingIntent.getBroadcast(
             context,
-            (taskId * 10 + request).toInt(),
+            requestCode(taskId, 10 + request),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

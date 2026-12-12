@@ -117,6 +117,40 @@ class RuleEngineTest {
     }
 
     @Test
+    fun `interval months does not match neighbouring clamped month`() {
+        // 8/31 起每 2 个月：下一次应是 10/31，而不是 9/30。
+        val next = RuleEngine.next(
+            task(
+                rule = RuleType.INTERVAL,
+                intervalN = 2,
+                unit = IntervalUnit.MONTH,
+                start = LocalDate.of(2026, 8, 31),
+            ),
+            at("2026-09-01", "00:00"),
+            zone,
+            calendar,
+        )
+        assertEquals("2026-10-31 09:00", local(next!!))
+    }
+
+    @Test
+    fun `interval months looks beyond 400 days`() {
+        // 每 24 个月一次：2026-01-15 之后的下一次在 2028-01-15，超过固定 400 天窗口。
+        val next = RuleEngine.next(
+            task(
+                rule = RuleType.INTERVAL,
+                intervalN = 24,
+                unit = IntervalUnit.MONTH,
+                start = LocalDate.of(2026, 1, 15),
+            ),
+            at("2026-02-01", "00:00"),
+            zone,
+            calendar,
+        )
+        assertEquals("2028-01-15 09:00", local(next!!))
+    }
+
+    @Test
     fun `once returns null after its date`() {
         val once = task(rule = RuleType.ONCE, start = LocalDate.of(2026, 3, 2))
         assertEquals("2026-03-02 09:00", local(RuleEngine.next(once, at("2026-03-02", "08:00"), zone, calendar)!!))

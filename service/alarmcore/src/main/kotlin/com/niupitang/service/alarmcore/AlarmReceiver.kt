@@ -24,6 +24,7 @@ class AlarmReceiver : BroadcastReceiver() {
     @Inject lateinit var skipToday: SkipTodayUseCase
     @Inject lateinit var giveUpToday: GiveUpTodayUseCase
     @Inject lateinit var notificationFactory: NotificationFactory
+    @Inject lateinit var ringtonePlayer: RingtonePlayer
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -42,6 +43,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 val action = intent.getStringExtra(EXTRA_ACTION) ?: return
                 if (taskId <= 0L) return
                 notificationFactory.cancelAll(taskId)
+                // 即使提醒服务已经被系统杀掉，用户从通知点动作时也要立即收声。
+                ringtonePlayer.stop(taskId)
                 val pending = goAsync()
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
@@ -71,7 +74,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 val repo = AlarmCoreEntryPoint.resolve(context).taskRepository()
                 val task = repo.get(taskId) ?: return@launch
                 notificationFactory.notify(
-                    9500 + (taskId % 100).toInt(),
+                    notificationFactory.preAlertNotificationId(taskId),
                     notificationFactory.preAlertNotification(task),
                 )
             } finally {

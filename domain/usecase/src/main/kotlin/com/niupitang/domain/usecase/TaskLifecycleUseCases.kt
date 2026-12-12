@@ -141,23 +141,40 @@ class LogIgnoredUseCase @Inject constructor(
     }
 }
 
+enum class ToggleTaskResult {
+    PAUSED,
+    RESUMED,
+    REOPENED,
+    REOPEN_FAILED,
+    NOT_FOUND,
+}
+
 class ToggleTaskEnabledUseCase @Inject constructor(
     private val taskRepository: TaskRepository,
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
+    private val reopenTask: ReopenTaskUseCase,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(taskId: Long) {
-        val task = taskRepository.get(taskId) ?: return
+    suspend operator fun invoke(taskId: Long): ToggleTaskResult {
+        val task = taskRepository.get(taskId) ?: return ToggleTaskResult.NOT_FOUND
+        if (task.state == TaskState.DONE || task.state == TaskState.ARCHIVED) {
+            return if (reopenTask.reopen(task)) {
+                ToggleTaskResult.REOPENED
+            } else {
+                ToggleTaskResult.REOPEN_FAILED
+            }
+        }
         if (task.enabled) {
             scheduler.stopNagging(task.id)
             scheduler.cancel(task)
             scheduler.cancelPreAlert(task)
             taskRepository.update(task.copy(enabled = false, updatedAt = Instant.now(clock)))
-        } else {
-            taskRepository.update(task.copy(enabled = true, updatedAt = Instant.now(clock)))
-            coordinator.persistAndSchedule(task.copy(enabled = true))
+            return ToggleTaskResult.PAUSED
         }
+        taskRepository.update(task.copy(enabled = true, updatedAt = Instant.now(clock)))
+        coordinator.persistAndSchedule(task.copy(enabled = true))
+        return ToggleTaskResult.RESUMED
     }
 }
 

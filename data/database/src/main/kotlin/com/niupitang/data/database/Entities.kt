@@ -55,7 +55,10 @@ data class TaskEntity(
             onDelete = ForeignKey.CASCADE,
         )
     ],
-    indices = [Index(value = ["task_id"])],
+    indices = [
+        Index(value = ["task_id"]),
+        Index(value = ["fired_at"], name = "idx_log_fired_at"),
+    ],
 )
 data class ReminderLogEntity(
     @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,

@@ -10,9 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,10 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,22 +26,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AlarmDisplayState
 import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.alarm.AlarmTensionBar
+import com.niupitang.core.design.alarm.AlarmVisualScene
 import com.niupitang.core.design.component.HoldToComplete
-import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarConfirmDialog
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPrimaryButton
-import com.niupitang.core.design.component.SugarThread
 import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
@@ -56,6 +50,8 @@ import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.TaskState
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Duration
 
 @AndroidEntryPoint
@@ -177,24 +173,37 @@ private fun AlarmScreen(
     BackHandler { }
     var confirmSecond by remember { mutableStateOf(false) }
     var confirmGiveUp by remember { mutableStateOf(false) }
+    var celebrating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val presentation = state.presentation
     val ackMode = presentation?.ackMode ?: AckMode.TAP
     val interval = task?.let { StrengthPolicy.interval(it, state.attempt + 1) } ?: Duration.ofMinutes(1)
     val firedAt = task?.lastFireAt
     val elapsed = firedAt?.let { Duration.between(it, state.now).seconds.coerceAtLeast(0) } ?: 0
-    val nextNag = (interval.seconds - elapsed % interval.seconds).coerceAtLeast(0)
+    val intervalSeconds = interval.seconds.coerceAtLeast(1)
+    val nextNag = (intervalSeconds - elapsed % intervalSeconds).coerceAtLeast(0)
+    val tension = if (firedAt == null) {
+        0f
+    } else {
+        (elapsed % intervalSeconds).toFloat() / intervalSeconds
+    }
+    val completeWithEffect: () -> Unit = {
+        if (!celebrating) {
+            celebrating = true
+            scope.launch {
+                delay(760)
+                onComplete()
+            }
+        }
+    }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        if (presentation?.alertTint == true) colors.alert.copy(alpha = 0.16f) else colors.bg,
-                        colors.bg,
-                    )
-                )
-            )
+    AlarmVisualScene(
+        style = state.settings.alarmVisualStyle,
+        attempt = state.attempt,
+        tension = tension,
+        alertTint = presentation?.alertTint == true,
+        celebrating = celebrating,
+        modifier = Modifier.fillMaxSize(),
     ) {
         Column(
             Modifier
@@ -209,13 +218,7 @@ private fun AlarmScreen(
                 color = colors.ink2,
                 fontSize = 13.sp,
             )
-            Spacer(Modifier.height(12.dp))
-            MascotSugar(
-                stretch = (presentation?.mascotStretch ?: 1.3f) * (1f + 0.04f * (state.attempt - 1)),
-                alertTint = presentation?.alertTint == true,
-                modifier = Modifier.fillMaxWidth().height(100.dp),
-            )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.weight(0.42f))
             Text(
                 text = task?.title ?: "提醒",
                 color = colors.ink,
@@ -229,13 +232,28 @@ private fun AlarmScreen(
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(14.dp))
-            SugarThread(
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                progress = 1f,
-                thickness = 2.dp,
-                animated = true,
-                color = if (presentation?.alertTint == true) colors.alert else colors.caramel,
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "糖丝张力",
+                    color = colors.ink2,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${(tension * 100).toInt()}%",
+                    color = if (presentation?.alertTint == true) colors.alert else colors.caramel,
+                    fontSize = 11.sp,
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+            AlarmTensionBar(
+                tension = tension,
+                alertTint = presentation?.alertTint == true,
+                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
             Text(
@@ -243,7 +261,7 @@ private fun AlarmScreen(
                 color = colors.ink2,
                 style = SugarText.mono.copy(fontSize = 13.sp),
             )
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.weight(0.58f))
             if (task?.appLabel != null) {
                 SugarOutlineButton(
                     text = "打开${task.appLabel}，尝试进入相关页面",
@@ -256,12 +274,13 @@ private fun AlarmScreen(
             when (ackMode) {
                 AckMode.TAP -> SugarPrimaryButton(
                     text = "完成",
-                    onClick = onComplete,
+                    onClick = completeWithEffect,
+                    enabled = !celebrating,
                     modifier = Modifier.fillMaxWidth(),
                     icon = SugarIcons.Check,
                 )
                 AckMode.HOLD_600 -> HoldToComplete(
-                    onComplete = onComplete,
+                    onComplete = completeWithEffect,
                     label = "按住完成",
                 )
                 AckMode.HOLD_THEN_CONFIRM -> HoldToComplete(
@@ -294,7 +313,7 @@ private fun AlarmScreen(
             confirmText = "确认完成",
             onConfirm = {
                 confirmSecond = false
-                onComplete()
+                completeWithEffect()
             },
             onDismiss = { confirmSecond = false },
         )

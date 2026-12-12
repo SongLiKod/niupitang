@@ -48,11 +48,11 @@ interface TaskDao {
 
 @Dao
 interface ReminderLogDao {
-    @Query("SELECT * FROM reminder_log ORDER BY fired_at DESC")
-    fun observeAll(): Flow<List<ReminderLogEntity>>
+    @Query("SELECT * FROM reminder_log WHERE fired_at >= :since ORDER BY fired_at DESC")
+    fun observeSince(since: Long): Flow<List<ReminderLogEntity>>
 
-    @Query("SELECT * FROM reminder_log WHERE task_id = :taskId ORDER BY fired_at DESC")
-    fun observeForTask(taskId: Long): Flow<List<ReminderLogEntity>>
+    @Query("SELECT * FROM reminder_log WHERE task_id = :taskId ORDER BY fired_at DESC LIMIT :limit")
+    fun observeForTask(taskId: Long, limit: Int): Flow<List<ReminderLogEntity>>
 
     @Query("SELECT * FROM reminder_log ORDER BY fired_at DESC LIMIT :limit")
     suspend fun recent(limit: Int): List<ReminderLogEntity>
@@ -71,6 +71,9 @@ interface ReminderLogDao {
             "(SELECT id FROM reminder_log WHERE task_id = :taskId ORDER BY fired_at DESC LIMIT 1)"
     )
     suspend fun updateLatestLaunchResult(taskId: Long, result: String)
+
+    @Query("DELETE FROM reminder_log WHERE fired_at < :cutoff")
+    suspend fun deleteBefore(cutoff: Long): Int
 
     @Query("DELETE FROM reminder_log")
     suspend fun clear()

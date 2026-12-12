@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarConfirmDialog
+import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarIconButton
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
@@ -72,6 +76,7 @@ fun TaskDetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmGiveUp by remember { mutableStateOf(false) }
     var confirmSecond by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val task = state.task
 
     LaunchedEffect(viewModel) {
@@ -79,7 +84,7 @@ fun TaskDetailScreen(
             when (effect) {
                 TaskDetailEffect.Deleted -> onBack()
                 is TaskDetailEffect.Duplicated -> onOpenTask(effect.newId)
-                is TaskDetailEffect.Message -> Unit
+                is TaskDetailEffect.Message -> snackbarHostState.showSnackbar(effect.text)
             }
         }
     }
@@ -173,6 +178,13 @@ fun TaskDetailScreen(
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        )
     }
 
     if (confirmDelete) {
@@ -240,12 +252,7 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
                         fontSize = 12.sp,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    task.nextFireAt?.let { TimeText.countdown(it, now) } ?: "--:--",
-                    style = SugarText.countdownSmall,
-                    color = if (task.state == TaskState.AWAITING_ACK) colors.alert else colors.ink,
-                )
+                Spacer(Modifier.height(4.dp))
                 Text(
                     task.nextFireAt?.let { TimeText.dateTime(it) } ?: "没有下一次",
                     color = colors.ink2,
@@ -255,9 +262,15 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
             MascotSugar(
                 stretch = StrengthPolicy.base(task.strengthLevel).mascotStretch,
                 alertTint = task.state == TaskState.AWAITING_ACK,
-                modifier = Modifier.width(104.dp).height(72.dp),
+                modifier = Modifier.width(96.dp).height(66.dp),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        SugarCountdown(
+            target = task.nextFireAt,
+            now = now,
+            alertTint = task.state == TaskState.AWAITING_ACK,
+        )
         Spacer(Modifier.height(4.dp))
         SugarThread(Modifier.fillMaxWidth().height(24.dp), progress = 1f, animated = task.state == TaskState.AWAITING_ACK)
     }
@@ -275,41 +288,63 @@ private fun DetailActions(
 ) {
     val colors = LocalSugarColors.current
     val ackMode = StrengthPolicy.base(task.strengthLevel).ackMode
+    val terminal = task.state == TaskState.DONE || task.state == TaskState.ARCHIVED
     SugarCard(Modifier.padding(horizontal = SugarSpacing.page)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (ackMode == AckMode.TAP) {
-                SugarPrimaryButton(
-                    text = "完成",
-                    onClick = onComplete,
-                    modifier = Modifier.weight(1f),
-                    icon = SugarIcons.Check,
-                )
-            } else {
-                HoldToComplete(
-                    onComplete = onComplete,
-                    label = if (ackMode == AckMode.HOLD_THEN_CONFIRM) "按住再确认" else "按住完成",
-                    size = 106.dp,
-                )
-                Spacer(Modifier.width(16.dp))
-                Text(
-                    if (ackMode == AckMode.HOLD_THEN_CONFIRM) "糊住档：长按 600ms + 二次确认" else "拉丝档：长按 600ms 才算完成",
-                    color = colors.ink2,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f),
-                )
+        if (terminal) {
+            Text("这个任务已经结束", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "重新开启后会按当前规则重新计算下一次提醒，不会被误完成永久锁死。",
+                color = colors.ink2,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(10.dp))
+            SugarPrimaryButton(
+                text = "重新开启任务",
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth(),
+                icon = SugarIcons.Play,
+            )
+            TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("删除任务", color = colors.alert)
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SugarOutlineButton("稍后 ${task.snoozeMinutes} 分", onSnooze, Modifier.weight(1f))
-            SugarOutlineButton("跳过今天", onSkip, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SugarOutlineButton(if (task.enabled) "暂停任务" else "恢复任务", onToggle, Modifier.weight(1f))
-            SugarOutlineButton("今天别再响", onGiveUp, Modifier.weight(1f))
-        }
-        TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("删除任务", color = colors.alert)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (ackMode == AckMode.TAP) {
+                    SugarPrimaryButton(
+                        text = "完成",
+                        onClick = onComplete,
+                        modifier = Modifier.weight(1f),
+                        icon = SugarIcons.Check,
+                    )
+                } else {
+                    HoldToComplete(
+                        onComplete = onComplete,
+                        label = if (ackMode == AckMode.HOLD_THEN_CONFIRM) "按住再确认" else "按住完成",
+                        size = 106.dp,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        if (ackMode == AckMode.HOLD_THEN_CONFIRM) "糊住档：长按 600ms + 二次确认" else "拉丝档：长按 600ms 才算完成",
+                        color = colors.ink2,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SugarOutlineButton("稍后 ${task.snoozeMinutes} 分", onSnooze, Modifier.weight(1f))
+                SugarOutlineButton("跳过今天", onSkip, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SugarOutlineButton(if (task.enabled) "暂停任务" else "恢复任务", onToggle, Modifier.weight(1f))
+                SugarOutlineButton("今天别再响", onGiveUp, Modifier.weight(1f))
+            }
+            TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("删除任务", color = colors.alert)
+            }
         }
     }
 }

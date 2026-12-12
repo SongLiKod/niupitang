@@ -18,12 +18,18 @@ interface TaskRepository {
 }
 
 interface ReminderLogRepository {
-    fun observeAll(): Flow<List<ReminderLog>>
+    /** 只订阅指定时间之后的日志，避免首页/统计页每次全量加载。 */
+    fun observeSince(since: Instant): Flow<List<ReminderLog>>
+
     fun observeForTask(taskId: Long): Flow<List<ReminderLog>>
     suspend fun add(log: ReminderLog): Long
     suspend fun recent(limit: Int): List<ReminderLog>
     suspend fun getAll(): List<ReminderLog>
     suspend fun updateLatestLaunchResult(taskId: Long, result: LaunchResult)
+
+    /** 清理早于 [cutoff] 的日志，返回删除条数。 */
+    suspend fun pruneBefore(cutoff: Instant): Int
+
     suspend fun clear()
 }
 

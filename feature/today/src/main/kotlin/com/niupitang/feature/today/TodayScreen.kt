@@ -26,15 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
+import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarEmptyState
 import com.niupitang.core.design.component.SugarLargeTitle
 import com.niupitang.core.design.component.SugarOutlineButton
@@ -54,6 +55,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun TodayScreen(
     onCreateTask: () -> Unit,
     onOpenTask: (Long) -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -114,6 +117,18 @@ fun TodayScreen(
                         onOpen = { onOpenTask(state.pending[index].id) },
                     )
                 }
+            }
+            state.punctualityWarning?.let { warning ->
+                item {
+                    PunctualityWarningCard(
+                        warning = warning,
+                        onOpenLog = onOpenLog,
+                        onOpenPermissions = onOpenPermissions,
+                    )
+                }
+            }
+            state.holidayStatus?.let { status ->
+                item { HolidayStatusCard(status) }
             }
             item {
                 Row(
@@ -181,17 +196,11 @@ private fun HeroCountdown(state: TodayUiState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (pending != null) "它还在等你" else "下一次，糖会黏上来",
+                    if (pending != null) "它还在等你" else "下一次，糖丝正在收紧",
                     color = colors.ink2,
                     fontSize = 12.sp,
                 )
                 Spacer(Modifier.height(2.dp))
-                val target = pending?.nextFireAt ?: next?.nextFireAt
-                Text(
-                    text = target?.let { TimeText.countdown(it, state.now) } ?: "--:--",
-                    style = SugarText.countdown,
-                    color = if (pending != null) colors.alert else colors.ink,
-                )
                 Text(
                     text = when {
                         pending != null -> pending.title
@@ -201,21 +210,107 @@ private fun HeroCountdown(state: TodayUiState) {
                     color = colors.ink2,
                     fontSize = 13.sp,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             MascotSugar(
                 stretch = pending?.let { StrengthPolicy.base(it.strengthLevel).mascotStretch } ?: 1.1f,
                 alertTint = pending != null,
                 modifier = Modifier
-                    .width(110.dp)
-                    .height(76.dp),
+                    .width(96.dp)
+                    .height(66.dp),
             )
         }
+        Spacer(Modifier.height(8.dp))
+        SugarCountdown(
+            target = pending?.nextFireAt ?: next?.nextFireAt,
+            now = state.now,
+            alertTint = pending != null,
+        )
         Spacer(Modifier.height(6.dp))
         SugarThread(
-            modifier = Modifier.fillMaxWidth().height(26.dp),
+            modifier = Modifier.fillMaxWidth().height(24.dp),
             animated = pending != null,
             progress = 1f,
+        )
+    }
+}
+
+@Composable
+private fun PunctualityWarningCard(
+    warning: PunctualityWarning,
+    onOpenLog: () -> Unit,
+    onOpenPermissions: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    SugarCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+    ) {
+        Text(
+            "最近提醒有点晚",
+            style = SugarText.topTitle.copy(fontSize = 16.sp),
+            color = colors.alert,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "近 7 天准点率 ${(warning.rate * 100).toInt()}%，" +
+                "${warning.totalCount} 次里有 ${warning.lateCount} 次晚于计划 10 秒以上。",
+            color = colors.ink,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+        )
+        Text(
+            "常见原因是电池优化、精确闹钟权限或通知权限被系统收走。",
+            color = colors.ink2,
+            fontSize = 11.sp,
+            lineHeight = 17.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SugarPrimaryButton(
+                text = "去权限自检",
+                onClick = onOpenPermissions,
+                modifier = Modifier.weight(1f),
+                icon = SugarIcons.Shield,
+            )
+            SugarOutlineButton(
+                text = "看记录",
+                onClick = onOpenLog,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HolidayStatusCard(status: HolidayStatus) {
+    val colors = LocalSugarColors.current
+    val lastYearText = status.lastCoveredYear?.let { "只到 $it 年" } ?: "还没加载成功"
+    val reason = when {
+        status.missingYears.isNotEmpty() && status.lastCoveredYear != null ->
+            "内置调休数据$lastYearText，${status.missingYears.joinToString("、") { "${it} 年" }}还没收录"
+        status.missingYears.isNotEmpty() -> "调休数据还没加载成功"
+        status.ageDays != null -> "调休数据已经 ${status.ageDays} 天没更新"
+        else -> "建议检查调休数据"
+    }
+    SugarCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+    ) {
+        Text(
+            "调休日历该更新了",
+            style = SugarText.topTitle.copy(fontSize = 16.sp),
+            color = colors.caramel,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "$reason。跨年任务可能把工作日当节假日，或反过来；更新版本后会继续向前补齐。",
+            color = colors.ink2,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
         )
     }
 }

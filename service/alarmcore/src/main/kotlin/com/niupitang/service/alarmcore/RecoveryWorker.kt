@@ -7,8 +7,10 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.niupitang.domain.model.REMINDER_LOG_RETENTION_DAYS
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 
 /** 兜底巡检：每 15 分钟检查漏触发任务（不作为主调度）。 */
@@ -20,6 +22,12 @@ class RecoveryWorker(
     override suspend fun doWork(): Result {
         val entry = AlarmCoreEntryPoint.resolve(applicationContext)
         val now = Instant.now()
+        // 日志只保留 90 天，避免 reminder_log 无限增长；fired_at 已有索引。
+        runCatching {
+            entry.reminderLogRepository().pruneBefore(
+                now.minus(REMINDER_LOG_RETENTION_DAYS, ChronoUnit.DAYS),
+            )
+        }
         entry.taskRepository().getEnabled()
             .filter { task ->
                 val next = task.nextFireAt
