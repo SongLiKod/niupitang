@@ -35,13 +35,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,12 +74,15 @@ import com.niupitang.core.design.component.SugarSoundPickerDialog
 import com.niupitang.core.design.component.SugarSoundPickerKeys
 import com.niupitang.core.design.component.SugarTextField
 import com.niupitang.core.design.component.SugarTopBar
+import com.niupitang.core.design.component.rememberSugarBreath
+import com.niupitang.core.design.component.rememberSugarShimmer
 import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.core.design.theme.CaramelPaper
 import com.niupitang.core.design.theme.IndigoNight
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.MintPaper
 import com.niupitang.core.design.theme.NightSugar
+import com.niupitang.core.design.theme.SugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.core.design.theme.ThemeDeriver
@@ -141,6 +153,9 @@ fun SettingsScreen(
                     SugarCard(
                         Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
                         contentPadding = PaddingValues(16.dp),
+                        animatedEdge = true,
+                        edgeTint = colors.caramel,
+                        edgeShimmerOffset = 0.12f,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -552,6 +567,10 @@ private fun ThemeRow(selected: ThemeId, settings: com.niupitang.domain.model.App
             false,
         ),
     )
+    val selectedPulse = rememberSugarBreath(
+        durationMillis = 2200,
+        label = "theme_selected",
+    )
     Row(
         Modifier
             .fillMaxWidth()
@@ -559,50 +578,85 @@ private fun ThemeRow(selected: ThemeId, settings: com.niupitang.domain.model.App
             .padding(horizontal = SugarSpacing.page),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        themes.forEach { (id, colors) ->
-            Column(
-                Modifier
-                    .width(92.dp)
-                    .clickable { viewModel.setTheme(id) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier
-                        .size(72.dp)
-                        .background(colors.bg, RoundedCornerShape(16.dp))
-                        .border(
-                            2.dp,
-                            if (selected == id) colors.caramel else Color.Transparent,
-                            RoundedCornerShape(16.dp),
-                        )
-                        .padding(10.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(22.dp)
-                            .background(colors.caramel, RoundedCornerShape(7.dp)),
-                    )
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomEnd)
-                            .size(14.dp)
-                            .background(colors.malt, CircleShape),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    when (id) {
-                        ThemeId.CARAMEL_PAPER -> "焦糖纸"
-                        ThemeId.NIGHT_SUGAR -> "夜糖"
-                        ThemeId.MINT_PAPER -> "薄荷纸"
-                        ThemeId.INDIGO_NIGHT -> "靛蓝夜"
-                        ThemeId.CUSTOM -> "自定义"
-                    },
-                    color = if (selected == id) LocalSugarColors.current.caramel else LocalSugarColors.current.ink2,
-                    fontSize = 11.sp,
-                )
-            }
+        themes.forEach { (id, palette) ->
+            ThemeSwatch(
+                id = id,
+                palette = palette,
+                selected = selected == id,
+                pulse = selectedPulse,
+                onClick = { viewModel.setTheme(id) },
+            )
         }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(
+    id: ThemeId,
+    palette: SugarColors,
+    selected: Boolean,
+    pulse: State<Float>,
+    onClick: () -> Unit,
+) {
+    val current = LocalSugarColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .width(92.dp)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(72.dp)
+                .background(palette.bg, shape)
+                .drawWithContent {
+                    drawContent()
+                    if (selected) {
+                        val glow = pulse.value
+                        val stroke = 2.dp.toPx()
+                        drawRoundRect(
+                            color = palette.caramel.copy(alpha = 0.62f + glow * 0.34f),
+                            topLeft = Offset(stroke / 2f, stroke / 2f),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(16.dp.toPx() - stroke / 2f),
+                            style = Stroke(width = stroke),
+                        )
+                        drawLine(
+                            color = palette.caramel.copy(alpha = 0.34f + glow * 0.34f),
+                            start = Offset(size.width * 0.18f, stroke),
+                            end = Offset(size.width * 0.52f, stroke),
+                            strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                }
+                .padding(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .background(palette.caramel, RoundedCornerShape(7.dp)),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(14.dp)
+                    .background(palette.malt, CircleShape),
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            when (id) {
+                ThemeId.CARAMEL_PAPER -> "焦糖纸"
+                ThemeId.NIGHT_SUGAR -> "夜糖"
+                ThemeId.MINT_PAPER -> "薄荷纸"
+                ThemeId.INDIGO_NIGHT -> "靛蓝夜"
+                ThemeId.CUSTOM -> "自定义"
+            },
+            color = if (selected) current.caramel else current.ink2,
+            fontSize = 11.sp,
+        )
     }
 }
 
@@ -615,7 +669,12 @@ private fun CustomColorCard(settings: com.niupitang.domain.model.AppSettings, vi
     val bg = Color(settings.customBgArgb)
     val derived = ThemeDeriver.derive(seed, bg, false)
     val adjusted = derived.caramel.toArgbLong() != settings.customSeedArgb
-    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+    SugarCard(
+        Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
+        animatedEdge = true,
+        edgeTint = derived.caramel,
+        edgeShimmerOffset = 0.33f,
+    ) {
         Text("自定义主题", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
         Text("只改主色与底色两个锚点，其余由 LAB 推导并校验对比度。", color = colors.ink2, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
@@ -677,12 +736,29 @@ private fun argbHex(value: Long): String = "#%08X".format(value)
 
 @Composable
 private fun DividerLine() {
+    val colors = LocalSugarColors.current
+    val shimmer = rememberSugarShimmer(durationMillis = 4800, label = "settings_divider")
     Box(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = SugarSpacing.page, vertical = 4.dp)
             .height(1.dp)
-            .background(LocalSugarColors.current.line),
+            .drawBehind {
+                drawRect(colors.line)
+                val band = size.width * 0.22f
+                val startX = -band + (size.width + band * 2f) * shimmer.value
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            colors.caramel.copy(alpha = 0.5f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(startX, 0f),
+                        end = Offset(startX + band, 0f),
+                    ),
+                )
+            },
     )
 }
 

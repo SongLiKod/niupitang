@@ -1,5 +1,8 @@
 package com.niupitang.feature.log
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,10 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,6 +42,7 @@ import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarLargeTitle
 import com.niupitang.core.design.component.SugarPageBackground
+import com.niupitang.core.design.component.rememberSugarBreath
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
@@ -116,7 +122,13 @@ fun LogScreen(
 @Composable
 private fun Metric(label: String, value: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
     val colors = LocalSugarColors.current
-    SugarCard(modifier, contentPadding = PaddingValues(12.dp)) {
+    SugarCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp),
+        animatedEdge = true,
+        edgeTint = color,
+        edgeShimmerOffset = (label.hashCode() and 7).toFloat() / 8f,
+    ) {
         Text(value, style = SugarText.mono.copy(fontSize = 22.sp), color = color)
         Text(label, color = colors.ink2, fontSize = 11.sp)
     }
@@ -133,7 +145,12 @@ private fun HeatmapCard(heat: List<DayHeat>) {
     } else {
         ""
     }
-    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+    SugarCard(
+        Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
+        animatedEdge = true,
+        edgeTint = colors.caramel,
+        edgeShimmerOffset = 0.2f,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("日历热力", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
@@ -185,12 +202,25 @@ private fun HeatCell(day: DayHeat, today: LocalDate, modifier: Modifier = Modifi
     val colors = LocalSugarColors.current
     val future = day.date.isAfter(today)
     val intensity = (day.fires / 6f).coerceIn(0f, 1f)
+    val animatedIntensity = remember { Animatable(0f) }
+    LaunchedEffect(intensity) {
+        animatedIntensity.animateTo(
+            targetValue = intensity,
+            animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        )
+    }
+    val shownIntensity = animatedIntensity.value
+    val todayBreath = rememberSugarBreath(
+        active = day.date == today,
+        durationMillis = 1800,
+        label = "heat_today",
+    )
     val base = if (day.completes > 0) colors.success else colors.caramel
     val shape = RoundedCornerShape(7.dp)
     val background = when {
         future -> colors.surface2.copy(alpha = 0.45f)
         day.fires == 0 -> colors.surface2
-        else -> base.copy(alpha = 0.20f + intensity * 0.75f)
+        else -> base.copy(alpha = 0.20f + shownIntensity * 0.75f)
     }
     Box(
         modifier
@@ -198,7 +228,15 @@ private fun HeatCell(day: DayHeat, today: LocalDate, modifier: Modifier = Modifi
             .clip(shape)
             .background(background)
             .then(
-                if (day.date == today) Modifier.border(1.5.dp, colors.ink, shape) else Modifier
+                if (day.date == today) {
+                    Modifier.border(
+                        width = 1.5.dp,
+                        color = colors.ink.copy(alpha = 0.62f + todayBreath.value * 0.38f),
+                        shape = shape,
+                    )
+                } else {
+                    Modifier
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -206,7 +244,7 @@ private fun HeatCell(day: DayHeat, today: LocalDate, modifier: Modifier = Modifi
             day.date.dayOfMonth.toString(),
             color = when {
                 future -> colors.ink2.copy(alpha = 0.35f)
-                intensity > 0.55f -> colors.surface
+                shownIntensity > 0.55f -> colors.surface
                 else -> colors.ink2
             },
             fontSize = 10.sp,
@@ -217,7 +255,12 @@ private fun HeatCell(day: DayHeat, today: LocalDate, modifier: Modifier = Modifi
 @Composable
 private fun DistributionCard(distribution: List<TaskIgnore>, ignores: Int, giveUps: Int) {
     val colors = LocalSugarColors.current
-    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+    SugarCard(
+        Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
+        animatedEdge = true,
+        edgeTint = colors.alert,
+        edgeShimmerOffset = 0.45f,
+    ) {
         Text("忽略与投降分布", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
         Text("忽略 $ignores 次 · 投降 $giveUps 次（投降不算完成）", color = colors.ink2, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
@@ -226,6 +269,14 @@ private fun DistributionCard(distribution: List<TaskIgnore>, ignores: Int, giveU
         } else {
             val max = distribution.maxOf { it.count }.coerceAtLeast(1)
             distribution.forEach { item ->
+                val fraction = item.count.toFloat() / max
+                val progress = remember(item.count) { Animatable(0f) }
+                LaunchedEffect(fraction) {
+                    progress.animateTo(
+                        targetValue = fraction,
+                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
                     Text(item.title, color = colors.ink, fontSize = 12.sp, modifier = Modifier.width(96.dp), maxLines = 1)
                     Box(
@@ -237,7 +288,7 @@ private fun DistributionCard(distribution: List<TaskIgnore>, ignores: Int, giveU
                     ) {
                         Box(
                             Modifier
-                                .fillMaxWidth(item.count.toFloat() / max)
+                                .fillMaxWidth(progress.value)
                                 .height(9.dp)
                                 .background(colors.alert.copy(alpha = 0.75f), RoundedCornerShape(5.dp)),
                         )
@@ -260,11 +311,29 @@ private fun LogHistoryRow(log: ReminderLog, title: String) {
         ReminderAction.IGNORED -> "被忽略" to colors.alert
         null -> "待响应" to colors.ink2
     }
+    val alert = action.second == colors.alert
+    val pulse = rememberSugarBreath(
+        active = alert,
+        durationMillis = 1800,
+        label = "log_status_dot",
+    )
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(action.second, RoundedCornerShape(4.dp)))
+        Box(
+            Modifier
+                .size(7.dp)
+                .drawBehind {
+                    if (alert) {
+                        drawCircle(
+                            color = action.second.copy(alpha = 0.14f + pulse.value * 0.18f),
+                            radius = size.minDimension * 1.9f,
+                        )
+                    }
+                }
+                .background(action.second, RoundedCornerShape(4.dp)),
+        )
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = colors.ink, fontSize = 13.sp, maxLines = 1)

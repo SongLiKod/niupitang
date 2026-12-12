@@ -1,8 +1,15 @@
 package com.niupitang.core.design.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,9 +38,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,17 +119,29 @@ fun SugarChip(
     onClick: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
+    val background by animateColorAsState(
+        targetValue = if (selected) colors.caramel else colors.surface2,
+        animationSpec = tween(durationMillis = 220),
+        label = "chip_background",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) colors.caramel else colors.line,
+        animationSpec = tween(durationMillis = 220),
+        label = "chip_border",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.03f else 1f,
+        animationSpec = spring(stiffness = 520f, dampingRatio = 0.72f),
+        label = "chip_scale",
+    )
     Box(
         modifier
-            .background(
-                if (selected) colors.caramel else colors.surface2,
-                RoundedCornerShape(999.dp),
-            )
-            .border(
-                1.dp,
-                if (selected) colors.caramel else colors.line,
-                RoundedCornerShape(999.dp),
-            )
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .background(background, RoundedCornerShape(999.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
@@ -262,20 +285,63 @@ fun SugarSettingRow(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
+    val pressTint = if (danger) colors.alert else colors.caramel
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val activePress = pressed && onClick != null
+    val press by animateFloatAsState(
+        targetValue = if (activePress) 1f else 0f,
+        animationSpec = tween(durationMillis = 160),
+        label = "setting_row_press",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (activePress) 1.12f else 1f,
+        animationSpec = spring(stiffness = 520f, dampingRatio = 0.65f),
+        label = "setting_row_icon",
+    )
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .background(pressTint.copy(alpha = 0.06f * press))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = SugarSpacing.page, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(
-                icon,
-                null,
-                tint = if (danger) colors.alert else colors.ink2,
-                modifier = Modifier.size(20.dp),
-            )
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+                    .drawBehind {
+                        if (press > 0.01f) {
+                            drawCircle(
+                                color = pressTint.copy(alpha = 0.12f * press),
+                                radius = size.minDimension * 0.8f,
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    null,
+                    tint = if (danger) colors.alert else colors.ink2,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
             Spacer(Modifier.size(12.dp))
         }
         Column(Modifier.weight(1f)) {
