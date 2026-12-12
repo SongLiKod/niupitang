@@ -34,6 +34,12 @@ fun SugarTaskCard(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
+    val edgeTint = when {
+        task.state == TaskState.AWAITING_ACK -> colors.alert
+        task.state == TaskState.DONE || task.state == TaskState.ARCHIVED -> colors.success
+        !task.enabled -> colors.ink2
+        else -> colors.caramel
+    }
     Row(
         modifier
             .fillMaxWidth()
@@ -46,7 +52,12 @@ fun SugarTaskCard(
             modifier = Modifier.fillMaxHeight(),
         )
         Spacer(Modifier.width(10.dp))
-        SugarCard(Modifier.weight(1f)) {
+        SugarCard(
+            modifier = Modifier.weight(1f),
+            animatedEdge = true,
+            edgeTint = edgeTint,
+            edgeShimmerOffset = (task.id % 8).toFloat() / 8f,
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
