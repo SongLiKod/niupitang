@@ -65,7 +65,7 @@ class NotificationFactory @Inject constructor(
             "语音唤醒",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "开启语音唤醒后常驻；提醒你麦克风正在等待「牛皮糖」"
+            description = "开启语音唤醒后常驻；提醒你麦克风正在等待自定义唤醒词"
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -308,7 +308,11 @@ class NotificationFactory @Inject constructor(
     }
 
     /** 语音唤醒前台服务的常驻通知；始终给出可见的关闭入口。 */
-    fun voiceWakeNotification(paused: Boolean, message: String? = null): Notification {
+    fun voiceWakeNotification(
+        paused: Boolean,
+        message: String? = null,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ): Notification {
         val content = voiceWakeActivityPendingIntent(includeWake = false, command = null)
         val disableIntent = Intent(context, VoiceWakeActionReceiver::class.java).apply {
             action = VoiceWakeContract.ACTION_DISABLE
@@ -322,12 +326,12 @@ class NotificationFactory @Inject constructor(
         val title = when {
             message != null -> "语音唤醒需要注意"
             paused -> "语音唤醒已开启"
-            else -> "正在听「牛皮糖」"
+            else -> "正在听「$phrase」"
         }
         val text = message ?: if (paused) {
-            "App 在前台时暂停；离开后说「牛皮糖」就能叫出语音加任务"
+            "App 在前台时暂停；离开后说「$phrase」就能叫出语音加任务"
         } else {
-            "说「牛皮糖」打开语音加任务；点此进入设置关闭"
+            "说「$phrase」打开语音加任务；点此进入设置关闭"
         }
         return NotificationCompat.Builder(context, VoiceWakeContract.CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_notification_sugar)
@@ -352,11 +356,14 @@ class NotificationFactory @Inject constructor(
     }
 
     /** 听到唤醒词后的高一档提示；以全屏 Intent 尝试把语音页带到前台。 */
-    fun voiceWakeAlertNotification(command: String?): Notification {
+    fun voiceWakeAlertNotification(
+        command: String?,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ): Notification {
         val content = voiceWakeActivityPendingIntent(includeWake = true, command = command)
         return NotificationCompat.Builder(context, VoiceWakeContract.CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_notification_sugar)
-            .setContentTitle("听到「牛皮糖」了")
+            .setContentTitle("听到「$phrase」了")
             .setContentText("点一下继续刚才那句")
             .setContentIntent(content)
             .setFullScreenIntent(content, true)
@@ -370,8 +377,11 @@ class NotificationFactory @Inject constructor(
             .build()
     }
 
-    fun showVoiceWakeAlert(command: String?) {
-        notify(VoiceWakeContract.ALERT_NOTIFICATION_ID, voiceWakeAlertNotification(command))
+    fun showVoiceWakeAlert(
+        command: String?,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ) {
+        notify(VoiceWakeContract.ALERT_NOTIFICATION_ID, voiceWakeAlertNotification(command, phrase))
     }
 
     fun cancelVoiceWakeAlert() {

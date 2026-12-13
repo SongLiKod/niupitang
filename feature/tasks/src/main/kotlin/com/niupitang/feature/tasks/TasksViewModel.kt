@@ -79,17 +79,33 @@ class TasksViewModel @Inject constructor(
     val effects: Flow<TasksEffect> = _effects.receiveAsFlow()
 
     fun setFilter(value: TaskFilter) { filter.value = value }
-    fun complete(task: Task) { viewModelScope.launch { completeTask(task.id) } }
+    fun complete(task: Task) = viewModelScope.launch {
+        completeTask(task.id)
+        _effects.send(
+            TasksEffect.Message(
+                "已完成「${task.title}」本次提醒；一次性任务可在「已完成」里重新开启，重复任务会按规则进入下一次",
+            ),
+        )
+    }
     fun toggle(task: Task) {
         viewModelScope.launch {
-            when (toggleEnabled(task.id)) {
+            val message = when (toggleEnabled(task.id)) {
+                ToggleTaskResult.PAUSED ->
+                    "已暂停「${task.title}」；不会再提醒，可在「已暂停」里恢复"
+                ToggleTaskResult.RESUMED ->
+                    "已恢复「${task.title}」；会按规则继续提醒"
                 ToggleTaskResult.REOPENED ->
-                    _effects.send(TasksEffect.Message("已重新开启，等待下一次提醒"))
+                    "已重新开启「${task.title}」，等待下一次提醒"
                 ToggleTaskResult.REOPEN_FAILED ->
-                    _effects.send(TasksEffect.Message("重新开启失败：截止日期已过或没有可用的下次时间，请编辑任务"))
-                else -> Unit
+                    "「${task.title}」重新开启失败：截止日期已过或没有可用的下次时间，请编辑任务"
+                ToggleTaskResult.NOT_FOUND ->
+                    "任务不存在，可能已被删除"
             }
+            _effects.send(TasksEffect.Message(message))
         }
     }
-    fun delete(task: Task) { viewModelScope.launch { deleteTask(task.id) } }
+    fun delete(task: Task) = viewModelScope.launch {
+        deleteTask(task.id)
+        _effects.send(TasksEffect.Message("已删除「${task.title}」"))
+    }
 }

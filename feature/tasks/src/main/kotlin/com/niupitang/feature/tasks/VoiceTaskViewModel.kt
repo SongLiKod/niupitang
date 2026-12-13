@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -24,7 +25,9 @@ import com.niupitang.domain.usecase.VoiceTaskDraft
 import com.niupitang.domain.usecase.VoiceTaskParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +47,7 @@ data class VoiceUiState(
     val phase: VoicePhase = VoicePhase.IDLE,
     val transcript: String = "",
     val partialText: String = "",
+    val rmsLevel: Float = 0f,
     val draft: VoiceTaskDraft? = null,
     val title: String = "",
     val error: String? = null,
@@ -81,28 +85,53 @@ class VoiceTaskViewModel @Inject constructor(
     private var usingOnDevice = false
     private var disableOnDevice = false
     private var cachedLaunchableApps: List<InstalledApp>? = null
+    private var maxListenJob: Job? = null
+    private var processingJob: Job? = null
+    private var lastRmsUpdateAt = 0L
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = Unit
 
         override fun onBeginningOfSpeech() = Unit
 
-        override fun onRmsChanged(rmsdB: Float) = Unit
+        override fun onRmsChanged(rmsdB: Float) {
+            if (_state.value.phase != VoicePhase.LISTENING) return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastRmsUpdateAt < RMS_UPDATE_INTERVAL_MS) return
+            lastRmsUpdateAt = now
+            // rmsdB 大约在 -2..10 之间；压到 0..1 给 UI 画音量条。
+            val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+            _state.update { it.copy(rmsLevel = level) }
+        }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
+            maxListenJob?.cancel()
             _state.update {
                 if (it.phase == VoicePhase.LISTENING) {
-                    it.copy(phase = VoicePhase.PROCESSING)
+                    it.copy(phase = VoicePhase.PROCESSING, rmsLevel = 0f)
                 } else {
                     it
                 }
             }
+            if (_state.value.phase == VoicePhase.PROCESSING) beginProcessingWatchdog()
         }
 
         override fun onError(error: Int) {
             if (_state.value.phase !in setOf(VoicePhase.LISTENING, VoicePhase.PROCESSING)) return
+            maxListenJob?.cancel()
+            processingJob?.cancel()
+            // 没听到完整结果，但已经识别出一部分时，先拿这部分去解析。
+            if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
+            ) {
+                val partial = _state.value.partialText.trim()
+                if (partial.isNotBlank()) {
+                    processText(partial)
+                    return
+                }
+            }
             // 9：离线语音服务没有麦克风权限；12–14：离线模型不支持中文 /
             // 语言不可用 / 无法检查支持情况。先禁用离线识别，并自动改用系统语音服务。
             if (usingOnDevice && error in 9..14) {
@@ -113,6 +142,7 @@ class VoiceTaskViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         phase = VoicePhase.IDLE,
+                        rmsLevel = 0f,
                         permissionBlocked = false,
                         permissionIssue = VoicePermissionIssue.NONE,
                         error = null,
@@ -125,6 +155,7 @@ class VoiceTaskViewModel @Inject constructor(
                 val permissionBlocked = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                 it.copy(
                     phase = VoicePhase.IDLE,
+                    rmsLevel = 0f,
                     error = if (permissionBlocked) {
                         "系统语音服务没有拿到麦克风权限。检查系统语音服务（如 Google 或厂商语音）的权限，或改用系统语音输入。"
                     } else {
@@ -142,14 +173,17 @@ class VoiceTaskViewModel @Inject constructor(
 
         override fun onResults(results: Bundle?) {
             if (_state.value.phase !in setOf(VoicePhase.LISTENING, VoicePhase.PROCESSING)) return
+            maxListenJob?.cancel()
+            processingJob?.cancel()
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull { it.isNotBlank() }
                 ?.trim()
                 .orEmpty()
+                .ifBlank { _state.value.partialText.trim() }
             if (text.isBlank()) {
                 _state.update {
-                    it.copy(phase = VoicePhase.IDLE, error = "没听清，再说一次吧")
+                    it.copy(phase = VoicePhase.IDLE, rmsLevel = 0f, error = "没听清，再说一次吧")
                 }
                 return
             }
@@ -179,6 +213,7 @@ class VoiceTaskViewModel @Inject constructor(
         ) {
             return
         }
+        processingJob?.cancel()
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -232,6 +267,9 @@ class VoiceTaskViewModel @Inject constructor(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_400L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 600L)
             // 只有已经创建了系统离线识别器时才要求离线；普通系统服务让它自己选在线/离线。
             if (usingOnDevice) {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
@@ -243,6 +281,7 @@ class VoiceTaskViewModel @Inject constructor(
                 phase = VoicePhase.LISTENING,
                 transcript = "",
                 partialText = "",
+                rmsLevel = 0f,
                 draft = null,
                 title = "",
                 error = null,
@@ -250,11 +289,22 @@ class VoiceTaskViewModel @Inject constructor(
                 permissionIssue = VoicePermissionIssue.NONE,
             )
         }
+        lastRmsUpdateAt = 0L
         runCatching { recognizer.startListening(intent) }
+            .onSuccess {
+                maxListenJob?.cancel()
+                maxListenJob = viewModelScope.launch {
+                    delay(MAX_LISTEN_MS)
+                    if (_state.value.phase == VoicePhase.LISTENING) {
+                        stopListening()
+                    }
+                }
+            }
             .onFailure {
                 _state.update {
                     it.copy(
                         phase = VoicePhase.IDLE,
+                        rmsLevel = 0f,
                         error = "语音识别启动失败，可以再试一次或手动输入",
                     )
                 }
@@ -263,25 +313,52 @@ class VoiceTaskViewModel @Inject constructor(
 
     fun stopListening() {
         if (_state.value.phase != VoicePhase.LISTENING) return
+        maxListenJob?.cancel()
         runCatching { speechRecognizer?.stopListening() }
-        _state.update { it.copy(phase = VoicePhase.PROCESSING) }
+        _state.update { it.copy(phase = VoicePhase.PROCESSING, rmsLevel = 0f) }
+        beginProcessingWatchdog()
     }
 
     fun cancelListening() {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
         runCatching { speechRecognizer?.cancel() }
         _state.update { current ->
             if (current.phase == VoicePhase.LISTENING || current.phase == VoicePhase.PROCESSING) {
-                current.copy(phase = VoicePhase.IDLE)
+                current.copy(phase = VoicePhase.IDLE, rmsLevel = 0f)
             } else {
                 current
             }
         }
     }
 
+    /**
+     * App 离开前台时彻底释放麦克风，避免语音页的识别器和后台唤醒服务抢同一个麦克风。
+     * 不销毁的话，用户按 Home 后识别器可能一直占着麦克风，后台唤醒会反复 ERROR_AUDIO。
+     */
+    fun releaseRecognizer() {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
+        runCatching { speechRecognizer?.cancel() }
+        runCatching { speechRecognizer?.destroy() }
+        speechRecognizer = null
+        usingOnDevice = false
+        _state.update { current ->
+            if (current.phase == VoicePhase.LISTENING || current.phase == VoicePhase.PROCESSING) {
+                current.copy(phase = VoicePhase.IDLE, rmsLevel = 0f, partialText = "")
+            } else {
+                current.copy(rmsLevel = 0f)
+            }
+        }
+    }
+
     fun onPermissionDenied() {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
         _state.update {
             it.copy(
                 phase = if (it.draft != null) VoicePhase.PREVIEW else VoicePhase.IDLE,
+                rmsLevel = 0f,
                 permissionBlocked = true,
                 permissionIssue = VoicePermissionIssue.APP_PERMISSION,
                 error = "没有拿到麦克风权限。请确认给的是当前安装的牛皮糖（${context.packageName}），或去系统设置检查。",
@@ -309,6 +386,14 @@ class VoiceTaskViewModel @Inject constructor(
         }
     }
 
+    /** 从系统语音服务设置返回后，重新检查一次，别让麦克风按钮一直灰着。 */
+    fun refreshRecognizerAvailability() {
+        val available = SpeechRecognizer.isRecognitionAvailable(context)
+        if (_state.value.recognizerAvailable != available) {
+            _state.update { it.copy(recognizerAvailable = available) }
+        }
+    }
+
     fun consumeWakeLaunch(): VoiceWakeLaunch? = voiceWakeLaunchStore.consume()
 
     fun onExternalSpeechResult(text: String) {
@@ -319,12 +404,14 @@ class VoiceTaskViewModel @Inject constructor(
             }
             return
         }
+        cancelListening()
         processText(trimmed)
     }
 
     fun onExternalSpeechError(message: String) {
+        processingJob?.cancel()
         _state.update {
-            it.copy(phase = VoicePhase.IDLE, error = message)
+            it.copy(phase = VoicePhase.IDLE, rmsLevel = 0f, error = message)
         }
     }
 
@@ -338,6 +425,14 @@ class VoiceTaskViewModel @Inject constructor(
             _state.update { it.copy(error = "先写一句要提醒什么") }
             return
         }
+        cancelListening()
+        processText(text)
+    }
+
+    /** 点示例时直接填进输入框并解析，减少“先点输入框再打字”的步骤。 */
+    fun parseExample(text: String) {
+        cancelListening()
+        _state.update { it.copy(manualText = text) }
         processText(text)
     }
 
@@ -357,6 +452,8 @@ class VoiceTaskViewModel @Inject constructor(
     }
 
     fun reset() {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
         cancelListening()
         _state.update {
             VoiceUiState(
@@ -414,12 +511,15 @@ class VoiceTaskViewModel @Inject constructor(
     }
 
     private fun processText(text: String) {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
         viewModelScope.launch {
             _state.update {
                 it.copy(
                     phase = VoicePhase.PROCESSING,
                     transcript = text,
                     partialText = "",
+                    rmsLevel = 0f,
                     draft = null,
                     title = "",
                     error = null,
@@ -456,6 +556,22 @@ class VoiceTaskViewModel @Inject constructor(
                             error = result.message,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    private fun beginProcessingWatchdog() {
+        processingJob?.cancel()
+        processingJob = viewModelScope.launch {
+            delay(PROCESSING_TIMEOUT_MS)
+            if (_state.value.phase == VoicePhase.PROCESSING) {
+                _state.update {
+                    it.copy(
+                        phase = VoicePhase.IDLE,
+                        rmsLevel = 0f,
+                        error = "语音服务没有返回结果，再说一次或手动输入",
+                    )
                 }
             }
         }
@@ -516,9 +632,17 @@ class VoiceTaskViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        maxListenJob?.cancel()
+        processingJob?.cancel()
         runCatching { speechRecognizer?.cancel() }
         runCatching { speechRecognizer?.destroy() }
         speechRecognizer = null
         super.onCleared()
+    }
+
+    private companion object {
+        const val MAX_LISTEN_MS = 15_000L
+        const val PROCESSING_TIMEOUT_MS = 8_000L
+        const val RMS_UPDATE_INTERVAL_MS = 80L
     }
 }

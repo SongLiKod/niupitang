@@ -2,6 +2,7 @@ package com.niupitang.service.alarmcore
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,8 @@ import android.os.Process
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -25,14 +28,22 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.niupitang.core.common.AppLogger
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.common.VoiceWakePhrase
+import com.niupitang.domain.model.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.Locale
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /**
  * 可选的后台语音唤醒。
  *
  * 用系统 [SpeechRecognizer] 做轻量常驻监听，不引入第三方热词模型：
- * - 只匹配句首的「牛皮糖 / 小牛皮糖」，避免聊天误唤醒；
+ * - 只匹配句首的自定义唤醒词（默认「小唐小唐」），避免聊天误唤醒；
  * - App 在前台时暂停并释放麦克风，回到后台再监听；
  * - 前台服务常驻通知随时可关；
  * - 听到唤醒词后启动主界面，并把唤醒词后面的任务文本一起带过去。
@@ -45,8 +56,10 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
 
     @Inject lateinit var notificationFactory: NotificationFactory
     @Inject lateinit var logger: AppLogger
+    @Inject lateinit var settingsRepository: SettingsRepository
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var recognizer: SpeechRecognizer? = null
     private var usingOnDevice = false
@@ -57,8 +70,18 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
     private var destroyed = false
     private var appForeground = true
     private var restartToken = 0
+    private var pauseWatchdogToken = 0
     private var lastError: String? = null
     private var notifiedState: String? = null
+    private var wakePhrase = VoiceWakeContract.DEFAULT_WAKE_PHRASE
+    private var partialWakeText: String? = null
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ackToken = 0
+    private var ackLaunched = false
+    private var ackUtteranceId: String? = null
+    private var ackCommand: String? = null
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: android.os.Bundle?) = Unit
@@ -68,8 +91,17 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
+            if (paused || destroyed || !listening) return
             listening = false
-            if (paused || destroyed) return
+
+            // 系统已经识别出包含唤醒词的半截结果时，先用它，避免最后结果被
+            // 「没听清 / 超时 / 忙」吞掉。
+            val partialHit = partialWakeText
+            if (partialHit != null) {
+                partialWakeText = null
+                handleWake(partialHit)
+                return
+            }
 
             // 离线识别不支持中文/不可用时，自动切回系统语音服务。
             if (usingOnDevice && error in 9..14) {
@@ -83,7 +115,7 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                -> scheduleRestart(250L)
+                -> scheduleRestart(200L)
 
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     lastError = "系统语音服务没有麦克风权限，去权限自检里检查"
@@ -92,37 +124,60 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
                 }
 
                 SpeechRecognizer.ERROR_AUDIO -> {
+                    // 麦克风可能刚被语音页/其它 App 释放，销毁识别器后重建更稳。
+                    destroyRecognizer()
                     lastError = "麦克风被占用或系统麦克风开关关闭，稍后自动重试"
                     updateNotification()
-                    scheduleRestart(3_000L)
+                    scheduleRestart(1_500L)
                 }
 
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> scheduleRestart(2_000L)
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
+                    destroyRecognizer()
+                    scheduleRestart(1_500L)
+                }
+
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
                 SpeechRecognizer.ERROR_SERVER,
                 -> scheduleRestart(5_000L)
 
-                SpeechRecognizer.ERROR_CLIENT -> scheduleRestart(1_000L)
+                SpeechRecognizer.ERROR_CLIENT -> {
+                    destroyRecognizer()
+                    scheduleRestart(1_000L)
+                }
+
                 else -> scheduleRestart(2_000L)
             }
         }
 
         override fun onResults(results: android.os.Bundle?) {
+            if (paused || destroyed || !listening) return
             listening = false
-            if (paused || destroyed) return
             val texts = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 .orEmpty()
-            val hit = texts.firstOrNull { VoiceWakePhrase.containsWakeWord(it) }
+            val finalHit = bestWakeHit(texts)
+            val hit = listOfNotNull(finalHit, partialWakeText)
+                .maxByOrNull { commandLength(it) }
+            partialWakeText = null
             if (hit != null) {
                 handleWake(hit)
             } else {
-                scheduleRestart(300L)
+                scheduleRestart(200L)
             }
         }
 
-        override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+        override fun onPartialResults(partialResults: android.os.Bundle?) {
+            if (paused || destroyed || !listening) return
+            val texts = partialResults
+                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                .orEmpty()
+            val hit = bestWakeHit(texts) ?: return
+            val previous = partialWakeText
+            if (previous == null || commandLength(hit) > commandLength(previous)) {
+                partialWakeText = hit
+            }
+        }
         override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
     }
 
@@ -132,6 +187,19 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         appForeground = ProcessLifecycleOwner.get().lifecycle.currentState
             .isAtLeast(Lifecycle.State.STARTED)
         ProcessLifecycleOwner.get().lifecycle.addObserver(this)
+        initTts()
+        serviceScope.launch {
+            settingsRepository.settings.collect { settings ->
+                val next = settings.voiceWakePhrase
+                    .takeIf { VoiceWakePhrase.isValidPhrase(it) }
+                    ?: VoiceWakeContract.DEFAULT_WAKE_PHRASE
+                if (next != wakePhrase) {
+                    wakePhrase = next
+                    notifiedState = null
+                    updateNotification()
+                }
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -153,13 +221,19 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
     override fun onStart(owner: LifecycleOwner) {
         appForeground = true
         notificationFactory.cancelVoiceWakeAlert()
+        cancelWakeAck()
         pauseListening()
     }
 
     override fun onStop(owner: LifecycleOwner) {
         appForeground = false
         // 前台服务还没真正建立时不要抢麦克风；START_STICKY 后台重建会走失败停止路径。
-        if (foregroundStarted) resumeListening()
+        if (!foregroundStarted) return
+        // 语音页可能还在释放自己的 SpeechRecognizer；稍等片刻再抢麦克风，
+        // 避免第一次唤醒后服务一直收到 ERROR_AUDIO/BUSY，后面叫不应。
+        mainHandler.postDelayed({
+            if (!appForeground && !destroyed) resumeListening()
+        }, BACKGROUND_RESUME_DELAY_MS)
     }
 
     override fun onDestroy() {
@@ -167,6 +241,12 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         paused = true
         restartToken++
         mainHandler.removeCallbacksAndMessages(null)
+        cancelWakeAck()
+        runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() }
+        tts = null
+        ttsReady = false
+        serviceScope.cancel()
         runCatching { ProcessLifecycleOwner.get().lifecycle.removeObserver(this) }
         cancelListening()
         destroyRecognizer()
@@ -179,6 +259,11 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
 
     private fun startForegroundIfNeeded(): Boolean {
         if (foregroundStarted) return true
+        if (!notificationsEnabled(this)) {
+            logger.w(TAG, "voice wake notification disabled, stopping")
+            stopSelf()
+            return false
+        }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
         } else {
@@ -188,7 +273,11 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
             ServiceCompat.startForeground(
                 this,
                 VoiceWakeContract.NOTIFICATION_ID,
-                notificationFactory.voiceWakeNotification(paused = paused, message = lastError),
+                notificationFactory.voiceWakeNotification(
+                    paused = paused,
+                    message = lastError,
+                    phrase = wakePhrase,
+                ),
                 type,
             )
             foregroundStarted = true
@@ -231,6 +320,7 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         cancelListening()
         destroyRecognizer()
         updateNotification()
+        schedulePauseWatchdog()
     }
 
     private fun startListening() {
@@ -246,17 +336,18 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 500L)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 800L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 300L)
             if (usingOnDevice) {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
         }
         lastError = null
         listening = true
+        partialWakeText = null
         updateNotification()
         val watchdogToken = restartToken
         runCatching { speech.startListening(intent) }
@@ -264,9 +355,16 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
                 // 个别系统语音服务出错后不回调；超时主动取消，避免永久卡在「正在听」。
                 mainHandler.postDelayed({
                     if (!paused && !destroyed && listening && watchdogToken == restartToken) {
-                        logger.w(TAG, "speech listen watchdog timeout, restarting")
-                        cancelListening()
-                        scheduleRestart(400L)
+                        val partialHit = partialWakeText
+                        if (partialHit != null) {
+                            logger.w(TAG, "speech listen watchdog timeout, using partial wake text")
+                            handleWake(partialHit)
+                        } else {
+                            logger.w(TAG, "speech listen watchdog timeout, restarting")
+                            cancelListening()
+                            destroyRecognizer()
+                            scheduleRestart(200L)
+                        }
                     }
                 }, LISTEN_WATCHDOG_MS)
             }
@@ -280,6 +378,7 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
 
     private fun cancelListening() {
         listening = false
+        partialWakeText = null
         restartToken++
         runCatching { recognizer?.cancel() }
     }
@@ -303,8 +402,36 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         }, delayMillis)
     }
 
+    /**
+     * 兜底：万一某些 ROM 没正确回调 ProcessLifecycle 的 onStop，服务会一直停在暂停态。
+     * 定时用真实前台状态校正；只有确认 App 不在前台才恢复监听。
+     */
+    private fun schedulePauseWatchdog() {
+        val token = ++pauseWatchdogToken
+        mainHandler.postDelayed({
+            if (token != pauseWatchdogToken || destroyed) return@postDelayed
+            val foregroundNow = ProcessLifecycleOwner.get().lifecycle.currentState
+                .isAtLeast(Lifecycle.State.STARTED)
+            appForeground = foregroundNow
+            if (!foregroundNow && paused) {
+                logger.w(TAG, "wake paused too long while app background, resuming")
+                resumeListening()
+            } else if (paused) {
+                schedulePauseWatchdog()
+            }
+        }, PAUSE_WATCHDOG_MS)
+    }
+
+    private fun bestWakeHit(texts: List<String>): String? =
+        texts
+            .filter { VoiceWakePhrase.containsWakeWord(it, wakePhrase) }
+            .maxByOrNull { commandLength(it) }
+
+    private fun commandLength(text: String): Int =
+        VoiceWakePhrase.commandAfterWakeWord(text, wakePhrase).length
+
     private fun handleWake(text: String) {
-        val command = VoiceWakePhrase.commandAfterWakeWord(text)
+        val command = VoiceWakePhrase.commandAfterWakeWord(text, wakePhrase)
         logger.d(TAG, "wake word detected, commandLength=${command.length}")
         paused = true
         restartToken++
@@ -312,7 +439,8 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         destroyRecognizer()
         lastError = null
         updateNotification()
-        launchVoicePage(command)
+        schedulePauseWatchdog()
+        speakAckThenLaunch(command)
         // 如果系统没让 Activity 起来，至少恢复监听，避免服务一直停在「已唤醒」。
         mainHandler.postDelayed({
             if (!appForeground && paused) {
@@ -320,6 +448,115 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
                 resumeListening()
             }
         }, WAKE_LAUNCH_TIMEOUT_MS)
+    }
+
+    /** 先回应「我在」，说完再拉起语音页；TTS 不可用时退回静默拉起。 */
+    private fun speakAckThenLaunch(command: String) {
+        cancelWakeAck()
+        val token = ++ackToken
+        ackCommand = command
+        ackLaunched = false
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            launchAfterAck(token, command, ACK_FALLBACK_GAP_MS)
+            return
+        }
+        val utteranceId = "voice-wake-ack-$token"
+        ackUtteranceId = utteranceId
+        val result = runCatching {
+            engine.speak(ACK_TEXT, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result != TextToSpeech.SUCCESS) {
+            ackUtteranceId = null
+            launchAfterAck(token, command, ACK_FALLBACK_GAP_MS)
+            return
+        }
+        // 极少数 TTS 引擎不回调 onDone；超时后照常打开语音页。
+        mainHandler.postDelayed({
+            if (token == ackToken && !ackLaunched) {
+                launchAfterAck(token, command, 0L)
+            }
+        }, ACK_TIMEOUT_MS)
+    }
+
+    private fun onAckFinished(utteranceId: String?, success: Boolean) {
+        if (destroyed || appForeground) return
+        if (utteranceId == null || utteranceId != ackUtteranceId) return
+        val token = ackToken
+        val command = ackCommand.orEmpty()
+        ackUtteranceId = null
+        launchAfterAck(token, command, if (success) ACK_GAP_MS else 0L)
+    }
+
+    private fun launchAfterAck(token: Int, command: String, delayMillis: Long) {
+        if (destroyed || appForeground || token != ackToken || ackLaunched) return
+        ackLaunched = true
+        mainHandler.postDelayed({
+            if (token == ackToken && !destroyed) {
+                ackUtteranceId = null
+                ackCommand = null
+                launchVoicePage(command)
+            }
+        }, delayMillis)
+    }
+
+    private fun cancelWakeAck() {
+        ackToken++
+        ackLaunched = false
+        ackUtteranceId = null
+        ackCommand = null
+        runCatching { tts?.stop() }
+    }
+
+    private fun initTts() {
+        if (tts != null) return
+        val created = runCatching {
+            TextToSpeech(this) { status ->
+                mainHandler.post {
+                    if (destroyed) return@post
+                    if (status == TextToSpeech.SUCCESS) {
+                        val language = runCatching {
+                            tts?.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                        }.getOrNull()
+                        if (language == TextToSpeech.LANG_MISSING_DATA ||
+                            language == TextToSpeech.LANG_NOT_SUPPORTED
+                        ) {
+                            runCatching { tts?.setLanguage(Locale.getDefault()) }
+                        }
+                        runCatching { tts?.setSpeechRate(1.02f) }
+                        runCatching { tts?.setPitch(1.0f) }
+                        ttsReady = tts != null
+                    } else {
+                        ttsReady = false
+                        logger.w(TAG, "TTS init failed: $status")
+                    }
+                }
+            }
+        }.getOrNull()
+        if (created == null) {
+            ttsReady = false
+            logger.w(TAG, "TTS create failed")
+            return
+        }
+        runCatching {
+            created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+
+                override fun onDone(utteranceId: String?) {
+                    mainHandler.post { onAckFinished(utteranceId, success = true) }
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    mainHandler.post { onAckFinished(utteranceId, success = false) }
+                }
+
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    mainHandler.post { onAckFinished(utteranceId, success = false) }
+                }
+            })
+        }
+        tts = created
     }
 
     private fun launchVoicePage(command: String) {
@@ -335,7 +572,7 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         // 后台启动 Activity 可能被 ROM 拦截；稍等片刻仍未回前台，再用高优先级通知兜底。
         mainHandler.postDelayed({
             if (!appForeground && !destroyed) {
-                runCatching { notificationFactory.showVoiceWakeAlert(command) }
+                runCatching { notificationFactory.showVoiceWakeAlert(command, wakePhrase) }
                     .onFailure { logger.w(TAG, "voice wake alert notification failed", it) }
             }
         }, WAKE_ALERT_DELAY_MS)
@@ -348,17 +585,24 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         runCatching {
             notificationFactory.notify(
                 VoiceWakeContract.NOTIFICATION_ID,
-                notificationFactory.voiceWakeNotification(paused = paused, message = lastError),
+                notificationFactory.voiceWakeNotification(
+                    paused = paused,
+                    message = lastError,
+                    phrase = wakePhrase,
+                ),
             )
         }.onSuccess {
             notifiedState = state
         }
     }
 
-    private fun notificationStateKey(): String = when {
-        lastError != null -> "error:$lastError"
-        paused -> "paused"
-        else -> "listening"
+    private fun notificationStateKey(): String {
+        val phase = when {
+            lastError != null -> "error:$lastError"
+            paused -> "paused"
+            else -> "listening"
+        }
+        return "$wakePhrase|$phase"
     }
 
     private fun ensureRecognizer(): SpeechRecognizer? {
@@ -415,6 +659,12 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
         private const val WAKE_LAUNCH_TIMEOUT_MS = 20_000L
         private const val WAKE_ALERT_DELAY_MS = 1_200L
         private const val LISTEN_WATCHDOG_MS = 15_000L
+        private const val ACK_TEXT = "我在"
+        private const val ACK_TIMEOUT_MS = 2_500L
+        private const val ACK_GAP_MS = 350L
+        private const val ACK_FALLBACK_GAP_MS = 120L
+        private const val BACKGROUND_RESUME_DELAY_MS = 300L
+        private const val PAUSE_WATCHDOG_MS = 6_000L
         private const val ACTION_START = "com.niupitang.action.START_VOICE_WAKE"
         private const val ACTION_PAUSE = "com.niupitang.action.PAUSE_VOICE_WAKE"
         private const val ACTION_STOP = "com.niupitang.action.STOP_VOICE_WAKE"
@@ -463,7 +713,21 @@ class VoiceWakeService : Service(), DefaultLifecycleObserver {
             ) {
                 return false
             }
-            return NotificationManagerCompat.from(context).areNotificationsEnabled()
+            return notificationsEnabled(context)
+        }
+
+        /** 常驻通知是麦克风前台服务的可见性和关闭入口；渠道被单独关掉时也不允许开启。 */
+        fun notificationsEnabled(context: Context): Boolean {
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return true
+                val channel = runCatching {
+                    manager.getNotificationChannel(VoiceWakeContract.CHANNEL_ONGOING)
+                }.getOrNull()
+                if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return false
+            }
+            return true
         }
     }
 }

@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -56,6 +59,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
+import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarChipFlow
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
 import com.niupitang.core.design.component.SugarPrimaryButton
@@ -68,6 +73,7 @@ import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.StrengthLevel
+import kotlinx.coroutines.delay
 
 @Composable
 fun VoiceTaskScreen(
@@ -81,6 +87,13 @@ fun VoiceTaskScreen(
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val previewBringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(state.phase == VoicePhase.PREVIEW) {
+        if (state.phase == VoicePhase.PREVIEW) {
+            delay(120)
+            previewBringIntoView.bringIntoView()
+        }
+    }
     var micGranted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -197,12 +210,16 @@ fun VoiceTaskScreen(
                 ) == PackageManager.PERMISSION_GRANTED
                 micGranted = grantedNow
                 if (grantedNow) viewModel.onPermissionGranted()
+                viewModel.refreshRecognizerAvailability()
+            } else if (event == Lifecycle.Event.ON_STOP) {
+                // 离开 App 时释放麦克风，后台语音唤醒才能重新拿到它。
+                viewModel.releaseRecognizer()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.cancelListening()
+            viewModel.releaseRecognizer()
         }
     }
 
@@ -253,7 +270,11 @@ fun VoiceTaskScreen(
                         onTitleChange = viewModel::updateTitle,
                         onConfirm = viewModel::confirm,
                         onEdit = viewModel::openEditor,
-                        onRetry = viewModel::reset,
+                        onRetry = {
+                            viewModel.reset()
+                            if (state.recognizerAvailable) requestMic()
+                        },
+                        modifier = Modifier.bringIntoViewRequester(previewBringIntoView),
                     )
                 }
 
@@ -261,11 +282,13 @@ fun VoiceTaskScreen(
                     value = state.manualText,
                     onValueChange = viewModel::updateManualText,
                     onParse = viewModel::parseManualText,
+                    onExample = viewModel::parseExample,
                     enabled = state.phase != VoicePhase.SAVING,
                 )
 
                 Text(
-                    "语音识别由系统服务完成；设备支持时会优先使用离线识别。没听清或不想说，直接打字也能用。",
+                    "语音识别由系统服务完成；设备支持时会优先使用离线识别。没听清或不想说，直接打字也能用。" +
+                        "语音唤醒只在离开 App 后生效；在这个页面直接说要提醒什么就好。",
                     color = colors.ink2,
                     fontSize = 11.sp,
                     lineHeight = 17.sp,
@@ -326,6 +349,10 @@ private fun ListenCard(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (listening) {
+            Spacer(Modifier.height(10.dp))
+            VoiceBars(level = state.rmsLevel)
+        }
         Spacer(Modifier.height(16.dp))
         Box(
             Modifier
@@ -381,6 +408,15 @@ private fun ListenCard(
                 ) {
                     Text(message, color = colors.alert, fontSize = 12.sp, lineHeight = 18.sp)
                 }
+                if (state.phase == VoicePhase.IDLE &&
+                    !state.permissionBlocked &&
+                    micGranted &&
+                    state.recognizerAvailable
+                ) {
+                    TextButton(onClick = onMic) {
+                        Text("再说一次", color = colors.caramel, fontSize = 12.sp)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
             }
         }
@@ -424,20 +460,74 @@ private fun ListenCard(
                     Text("去系统设置", color = colors.ink2, fontSize = 12.sp)
                 }
             }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onSystemSpeech) {
+                    Text("系统语音输入", color = colors.caramel, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+        } else if (!state.recognizerAvailable) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onSystemSpeech) {
+                    Text("系统语音输入", color = colors.caramel, fontSize = 12.sp)
+                }
+                TextButton(onClick = onOpenSpeechServiceSettings) {
+                    Text("语音服务设置", color = colors.ink2, fontSize = 12.sp)
+                }
+            }
             Spacer(Modifier.height(4.dp))
         }
 
-        if (state.phase != VoicePhase.LISTENING) {
-            Text(
-                text = if (state.recognizerAvailable) {
-                    if (micGranted) "点麦克风开始 · 说完点一下停止" else "第一次使用需要允许麦克风"
-                } else {
-                    "系统语音识别不可用，请用下面的输入框"
-                },
-                color = colors.ink2,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+        Text(
+            text = if (listening) {
+                "也可以点麦克风提前结束"
+            } else {
+                when {
+                    state.recognizerAvailable && micGranted ->
+                        "点麦克风开始 · 说完会自动结束，也可以点一下停止"
+                    state.recognizerAvailable ->
+                        "第一次使用需要允许麦克风"
+                    else ->
+                        "系统语音识别不可用，可用下面的输入框或系统语音输入"
+                }
+            },
+            color = colors.ink2,
+            fontSize = 11.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun VoiceBars(level: Float) {
+    val colors = LocalSugarColors.current
+    val animated by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        label = "voice_rms",
+    )
+    val pattern = listOf(0.42f, 0.68f, 0.95f, 0.58f, 0.82f, 0.5f, 0.34f)
+    Row(
+        Modifier.fillMaxWidth().height(28.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pattern.forEach { weight ->
+            val barHeight = (6f + 22f * weight * (0.35f + 0.65f * animated)).dp
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(barHeight)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(colors.caramel.copy(alpha = 0.45f + 0.45f * animated)),
             )
         }
     }
@@ -451,10 +541,11 @@ private fun PreviewCard(
     onConfirm: () -> Unit,
     onEdit: () -> Unit,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalSugarColors.current
     SugarCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         animatedEdge = true,
     ) {
         Text("听懂了，确认一下", style = SugarText.topTitle, color = colors.ink)
@@ -521,6 +612,7 @@ private fun ManualCard(
     value: String,
     onValueChange: (String) -> Unit,
     onParse: () -> Unit,
+    onExample: (String) -> Unit,
     enabled: Boolean,
 ) {
     val colors = LocalSugarColors.current
@@ -545,6 +637,22 @@ private fun ManualCard(
             enabled = value.isNotBlank() && enabled,
             modifier = Modifier.fillMaxWidth(),
         )
+        Spacer(Modifier.height(10.dp))
+        Text("不知道怎么说？点一个试试", color = colors.ink2, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        SugarChipFlow {
+            listOf(
+                "明天早上八点提醒我交房租",
+                "每天下午三点提醒我喝水",
+                "每周三晚上八点提醒我开会",
+            ).forEach { example ->
+                SugarChip(
+                    text = example,
+                    selected = false,
+                    onClick = { if (enabled) onExample(example) },
+                )
+            }
+        }
     }
 }
 
@@ -585,7 +693,7 @@ private fun statusTitle(state: VoiceUiState): String = when (state.phase) {
 }
 
 private fun statusSubtitle(state: VoiceUiState, micGranted: Boolean): String = when (state.phase) {
-    VoicePhase.LISTENING -> "说完点一下麦克风停止"
+    VoicePhase.LISTENING -> "我在听，说完会自动结束"
     VoicePhase.PROCESSING -> "马上就好"
     VoicePhase.PREVIEW -> "时间、重复和标题都可以再改"
     VoicePhase.SAVING -> "马上就好"
@@ -593,7 +701,7 @@ private fun statusSubtitle(state: VoiceUiState, micGranted: Boolean): String = w
     VoicePhase.IDLE -> when {
         state.permissionBlocked -> "检查系统麦克风总开关、系统语音服务权限，或改用系统语音输入"
         state.error != null -> "再说一次，或者直接打字"
-        !state.recognizerAvailable -> "先用键盘输入，也能识别常见时间说法"
+        !state.recognizerAvailable -> "先用键盘输入，或点系统语音输入"
         !micGranted -> "允许麦克风后，点一下就能说"
         else -> "比如：明天早上八点提醒我交房租"
     }

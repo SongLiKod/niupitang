@@ -8,11 +8,11 @@ package com.niupitang.core.common
  */
 object VoiceWakeContract {
 
-    /** 主唤醒词；UI 和文档统一使用这个显示名。 */
-    const val WAKE_WORD = "牛皮糖"
+    /** 默认唤醒词。叠词比单词更难被日常聊天误触发。 */
+    const val DEFAULT_WAKE_PHRASE = "小唐小唐"
 
-    /** 兼容常见口误/识别结果；按长度从长到短匹配。 */
-    val WAKE_WORDS = listOf("小牛皮糖", "牛皮糖", "牛皮唐", "牛批糖")
+    /** 上一版默认唤醒词；读取旧 DataStore 时自动迁移到新默认值。 */
+    const val LEGACY_DEFAULT_WAKE_PHRASE = "牛皮糖牛皮糖"
 
     const val EXTRA_VOICE_WAKE = "com.niupitang.extra.VOICE_WAKE"
     const val EXTRA_VOICE_TEXT = "com.niupitang.extra.VOICE_TEXT"

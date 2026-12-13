@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.niupitang.core.common.VoiceWakeContract
+import com.niupitang.core.common.VoiceWakePhrase
 import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.AlarmVisualStyle
 import com.niupitang.domain.model.SettingsRepository
@@ -55,6 +57,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val crashOptIn = booleanPreferencesKey("crash_opt_in")
         val appLinkUrl = stringPreferencesKey("app_link_url")
         val voiceWake = booleanPreferencesKey("voice_wake")
+        val voiceWakePhrase = stringPreferencesKey("voice_wake_phrase")
     }
 
     override val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -91,6 +94,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.crashOptIn] = next.crashReportOptIn
             prefs[Keys.appLinkUrl] = next.appLinkConfigUrl ?: ""
             prefs[Keys.voiceWake] = next.voiceWakeEnabled
+            prefs[Keys.voiceWakePhrase] = next.voiceWakePhrase
         }
     }
 
@@ -124,6 +128,11 @@ class SettingsRepositoryImpl @Inject constructor(
             crashReportOptIn = this[Keys.crashOptIn] ?: defaults.crashReportOptIn,
             appLinkConfigUrl = this[Keys.appLinkUrl]?.takeIf { it.isNotBlank() },
             voiceWakeEnabled = this[Keys.voiceWake] ?: defaults.voiceWakeEnabled,
+            voiceWakePhrase = this[Keys.voiceWakePhrase]
+                ?.let(VoiceWakePhrase::normalizePhrase)
+                ?.takeIf { it != VoiceWakeContract.LEGACY_DEFAULT_WAKE_PHRASE }
+                ?.takeIf(VoiceWakePhrase::isValidPhrase)
+                ?: defaults.voiceWakePhrase,
         )
     }
 }
