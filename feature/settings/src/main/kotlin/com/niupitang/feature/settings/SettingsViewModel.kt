@@ -70,6 +70,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setTheme(themeId: ThemeId) = update { it.copy(themeId = themeId) }
 
+    fun setVoiceWakeEnabled(enabled: Boolean) = update { it.copy(voiceWakeEnabled = enabled) }
+
     fun downgradeAllTasks() = viewModelScope.launch {
         downgradeAll()
         _effects.send(SettingsEffect.Toast("都降为粘手了，世界安静一点。"))

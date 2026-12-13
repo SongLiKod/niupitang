@@ -147,6 +147,17 @@ fun VoiceTaskScreen(
         }
     }
 
+    // 语音唤醒服务带来的「唤醒词后面那句话」只消费一次；空文本表示只说了唤醒词。
+    val wakeLaunch = remember(viewModel) { viewModel.consumeWakeLaunch() }
+    LaunchedEffect(wakeLaunch) {
+        val launch = wakeLaunch ?: return@LaunchedEffect
+        if (launch.text.isNotBlank()) {
+            viewModel.onExternalSpeechResult(launch.text)
+        } else {
+            requestMic()
+        }
+    }
+
     val startSystemSpeech: () -> Unit = {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)

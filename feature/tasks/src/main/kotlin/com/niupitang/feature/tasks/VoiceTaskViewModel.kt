@@ -65,6 +65,7 @@ class VoiceTaskViewModel @Inject constructor(
     private val installedAppsRepository: InstalledAppsRepository,
     private val createTask: CreateTaskUseCase,
     private val voiceDraftStore: VoiceDraftStore,
+    private val voiceWakeLaunchStore: VoiceWakeLaunchStore,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -307,6 +308,8 @@ class VoiceTaskViewModel @Inject constructor(
             }
         }
     }
+
+    fun consumeWakeLaunch(): VoiceWakeLaunch? = voiceWakeLaunchStore.consume()
 
     fun onExternalSpeechResult(text: String) {
         val trimmed = text.trim()

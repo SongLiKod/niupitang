@@ -106,8 +106,8 @@ class PermissionsViewModel @Inject constructor(
             ),
             PermissionStatus(
                 "microphone",
-                "麦克风（语音加任务）",
-                "只在你点麦克风时录音，用来把一句话变成可确认的任务草稿。",
+                "麦克风（语音加任务 / 语音唤醒）",
+                "语音加任务只在你点麦克风时录音；开启可选语音唤醒后，离开 App 会用系统语音服务听唤醒词「牛皮糖」。",
                 if (microphone) PermissionState.OK else PermissionState.MISSING,
             ),
             PermissionStatus(

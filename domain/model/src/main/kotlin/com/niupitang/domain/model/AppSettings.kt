@@ -38,4 +38,6 @@ data class AppSettings(
     val guardServiceEnabled: Boolean = true,
     val crashReportOptIn: Boolean = false,
     val appLinkConfigUrl: String? = null,
+    /** 可选的常驻语音唤醒；默认关闭，开启后离开 App 会显示麦克风前台服务通知。 */
+    val voiceWakeEnabled: Boolean = false,
 )

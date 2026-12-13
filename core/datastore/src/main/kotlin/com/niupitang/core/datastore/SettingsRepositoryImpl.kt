@@ -54,6 +54,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val guardService = booleanPreferencesKey("guard_service")
         val crashOptIn = booleanPreferencesKey("crash_opt_in")
         val appLinkUrl = stringPreferencesKey("app_link_url")
+        val voiceWake = booleanPreferencesKey("voice_wake")
     }
 
     override val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -89,6 +90,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.guardService] = next.guardServiceEnabled
             prefs[Keys.crashOptIn] = next.crashReportOptIn
             prefs[Keys.appLinkUrl] = next.appLinkConfigUrl ?: ""
+            prefs[Keys.voiceWake] = next.voiceWakeEnabled
         }
     }
 
@@ -121,6 +123,7 @@ class SettingsRepositoryImpl @Inject constructor(
             guardServiceEnabled = this[Keys.guardService] ?: defaults.guardServiceEnabled,
             crashReportOptIn = this[Keys.crashOptIn] ?: defaults.crashReportOptIn,
             appLinkConfigUrl = this[Keys.appLinkUrl]?.takeIf { it.isNotBlank() },
+            voiceWakeEnabled = this[Keys.voiceWake] ?: defaults.voiceWakeEnabled,
         )
     }
 }
