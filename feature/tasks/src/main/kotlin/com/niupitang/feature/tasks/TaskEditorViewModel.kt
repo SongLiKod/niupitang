@@ -62,6 +62,7 @@ class TaskEditorViewModel @Inject constructor(
     private val locationPresetRepository: LocationPresetRepository,
     private val createTask: CreateTaskUseCase,
     private val updateTask: UpdateTaskUseCase,
+    private val voiceDraftStore: VoiceDraftStore,
 ) : ViewModel() {
 
     private val taskId: Long = savedStateHandle.get<Long>("taskId") ?: -1L
@@ -102,21 +103,30 @@ class TaskEditorViewModel @Inject constructor(
             if (!isNew) {
                 taskRepository.get(taskId)?.let { form.value = it }
             } else {
-                val now = LocalTime.now()
-                // 默认顺延到下一分钟，避免保存时当前分钟已经过去，导致任务直接排到明天。
-                val target = now.plusMinutes(1).withSecond(0).withNano(0)
-                val startDate = if (target.isBefore(now)) LocalDate.now().plusDays(1) else LocalDate.now()
-                form.value = Task(
-                    title = "",
-                    strengthLevel = settings.defaultStrength,
-                    autoEscalate = settings.autoEscalateDefault,
-                    repeatIntervalMinutes = settings.defaultRepeatIntervalMinutes,
-                    snoozeMinutes = settings.defaultSnoozeMinutes,
-                    triggerHour = target.hour,
-                    triggerMinute = target.minute,
-                    startDate = startDate,
-                    state = TaskState.SCHEDULED,
-                )
+                val voiceDraft = voiceDraftStore.consume()
+                if (voiceDraft != null) {
+                    form.value = voiceDraft.copy(
+                        id = 0L,
+                        state = TaskState.SCHEDULED,
+                        nextFireAt = null,
+                    )
+                } else {
+                    val now = LocalTime.now()
+                    // 默认顺延到下一分钟，避免保存时当前分钟已经过去，导致任务直接排到明天。
+                    val target = now.plusMinutes(1).withSecond(0).withNano(0)
+                    val startDate = if (target.isBefore(now)) LocalDate.now().plusDays(1) else LocalDate.now()
+                    form.value = Task(
+                        title = "",
+                        strengthLevel = settings.defaultStrength,
+                        autoEscalate = settings.autoEscalateDefault,
+                        repeatIntervalMinutes = settings.defaultRepeatIntervalMinutes,
+                        snoozeMinutes = settings.defaultSnoozeMinutes,
+                        triggerHour = target.hour,
+                        triggerMinute = target.minute,
+                        startDate = startDate,
+                        state = TaskState.SCHEDULED,
+                    )
+                }
             }
             apps.value = runCatching { installedAppsRepository.installedLaunchableApps() }.getOrDefault(emptyList())
             presets.value = runCatching { locationPresetRepository.getAll() }.getOrDefault(emptyList())

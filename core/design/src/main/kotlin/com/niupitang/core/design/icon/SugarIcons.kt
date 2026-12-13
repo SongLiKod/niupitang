@@ -76,6 +76,32 @@ object SugarIcons {
         }
     }
 
+    val Mic: ImageVector = icon("sugar_mic") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(12f, 3f)
+            curveTo(10.3f, 3f, 9f, 4.3f, 9f, 6f)
+            lineTo(9f, 12f)
+            curveTo(9f, 13.7f, 10.3f, 15f, 12f, 15f)
+            curveTo(13.7f, 15f, 15f, 13.7f, 15f, 12f)
+            lineTo(15f, 6f)
+            curveTo(15f, 4.3f, 13.7f, 3f, 12f, 3f)
+            close()
+            moveTo(5.5f, 11.5f)
+            curveTo(5.5f, 15.1f, 8.4f, 18f, 12f, 18f)
+            curveTo(15.6f, 18f, 18.5f, 15.1f, 18.5f, 11.5f)
+            moveTo(12f, 18f)
+            lineTo(12f, 21f)
+            moveTo(9f, 21f)
+            lineTo(15f, 21f)
+        }
+    }
+
     val Add: ImageVector = icon("sugar_add") {
         path(
             stroke = stroke(),

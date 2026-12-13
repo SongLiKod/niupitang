@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun TasksScreen(
     onCreateTask: () -> Unit,
+    onVoiceCreate: () -> Unit,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TasksViewModel = hiltViewModel(),
@@ -99,6 +100,14 @@ fun TasksScreen(
                         title = "全部任务",
                         scrollOffset = listState.firstVisibleItemScrollOffset,
                         subtitle = "横滑：完成 / 暂停 · 完成前会再确认一次",
+                        actions = {
+                            SugarIconButton(
+                                icon = SugarIcons.Mic,
+                                contentDescription = "语音加任务",
+                                onClick = onVoiceCreate,
+                                tint = colors.caramel,
+                            )
+                        },
                     )
                 }
                 item {

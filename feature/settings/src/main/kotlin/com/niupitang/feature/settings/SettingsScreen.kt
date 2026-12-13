@@ -431,7 +431,7 @@ fun SettingsScreen(
                         )
                     }
                 }
-                item { SugarSettingRow("关于牛皮糖", "版本 ${AppVersion.NAME} · 隐私优先 · 无云端依赖", SugarIcons.Info, onClick = onAbout) }
+                item { SugarSettingRow("关于牛皮糖", "版本 ${AppVersion.NAME} · 隐私优先 · 数据在本机", SugarIcons.Info, onClick = onAbout) }
                 item {
                     Text(
                         "本应用不会替你打卡、不会绕过风控；只负责提醒。开机重排、精确闹钟、电池白名单决定实际到达率。",
