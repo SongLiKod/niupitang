@@ -59,6 +59,8 @@ class PermissionsViewModel @Inject constructor(
         val channelOk = channel != null && channel.importance >= NotificationManager.IMPORTANCE_HIGH
         val location = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
+        val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
         _statuses.value = listOf(
             PermissionStatus(
                 "notifications",
@@ -101,6 +103,12 @@ class PermissionsViewModel @Inject constructor(
                 "电池白名单",
                 "不让系统半夜把闹钟掐掉；国产 ROM 还需手动允许自启动。",
                 if (battery) PermissionState.OK else PermissionState.MISSING,
+            ),
+            PermissionStatus(
+                "microphone",
+                "麦克风（语音加任务）",
+                "只在你点麦克风时录音，用来把一句话变成可确认的任务草稿。",
+                if (microphone) PermissionState.OK else PermissionState.MISSING,
             ),
             PermissionStatus(
                 "location",

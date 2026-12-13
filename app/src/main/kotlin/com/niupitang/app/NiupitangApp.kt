@@ -38,6 +38,7 @@ import com.niupitang.feature.tasks.LevelWizardScreen
 import com.niupitang.feature.tasks.TaskDetailScreen
 import com.niupitang.feature.tasks.TaskEditorScreen
 import com.niupitang.feature.tasks.TasksScreen
+import com.niupitang.feature.tasks.VoiceTaskScreen
 import com.niupitang.feature.today.TodayScreen
 
 private object Routes {
@@ -47,6 +48,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val DETAIL = "task/{taskId}"
     const val EDITOR = "editor?taskId={taskId}"
+    const val VOICE = "voice"
     const val WIZARD = "wizard"
     const val LEVEL_INFO = "level-info"
     const val PERMISSIONS = "permissions"
@@ -101,6 +103,7 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                 composable(Routes.TODAY) {
                     TodayScreen(
                         onCreateTask = { navController.navigate(Routes.editor()) },
+                        onVoiceCreate = { navController.navigate(Routes.VOICE) },
                         onOpenTask = { navController.navigate(Routes.detail(it)) },
                         onOpenLog = {
                             navController.navigate(Routes.LOG) {
@@ -115,6 +118,7 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                 composable(Routes.TASKS) {
                     TasksScreen(
                         onCreateTask = { navController.navigate(Routes.editor()) },
+                        onVoiceCreate = { navController.navigate(Routes.VOICE) },
                         onOpenTask = { navController.navigate(Routes.detail(it)) },
                     )
                 }
@@ -158,6 +162,17 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
                         onOpenWizard = { navController.navigate(Routes.WIZARD) },
                         onBack = { navController.popBackStack() },
                         onSaved = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.VOICE) {
+                    VoiceTaskScreen(
+                        onBack = { navController.popBackStack() },
+                        onSaved = { navController.popBackStack() },
+                        onOpenEditor = {
+                            navController.navigate(Routes.editor()) {
+                                popUpTo(Routes.VOICE) { inclusive = true }
+                            }
+                        },
                     )
                 }
                 composable(Routes.WIZARD) {

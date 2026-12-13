@@ -37,6 +37,7 @@ import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarEmptyState
+import com.niupitang.core.design.component.SugarIconButton
 import com.niupitang.core.design.component.SugarLargeTitle
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
@@ -54,6 +55,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 fun TodayScreen(
     onCreateTask: () -> Unit,
+    onVoiceCreate: () -> Unit,
     onOpenTask: (Long) -> Unit,
     onOpenLog: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -82,6 +84,13 @@ fun TodayScreen(
                     scrollOffset = listState.firstVisibleItemScrollOffset,
                     subtitle = "黏上了，就甩不掉",
                     actions = {
+                        SugarIconButton(
+                            icon = SugarIcons.Mic,
+                            contentDescription = "语音加任务",
+                            onClick = onVoiceCreate,
+                            tint = colors().caramel,
+                        )
+                        Spacer(Modifier.width(2.dp))
                         Box(
                             Modifier
                                 .background(colors().caramel.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
