@@ -7,6 +7,7 @@ import com.niupitang.domain.model.HolidayData
 import com.niupitang.domain.model.HolidayRepository
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
+import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -37,6 +38,7 @@ data class TodayUiState(
     val empty: Boolean = true,
     val punctualityWarning: PunctualityWarning? = null,
     val holidayStatus: HolidayStatus? = null,
+    val globalSoundUri: String? = null,
 )
 
 /** 近 7 天准点率低于 95% 时的主动提示数据。 */
@@ -58,6 +60,7 @@ class TodayViewModel @Inject constructor(
     taskRepository: TaskRepository,
     logRepository: ReminderLogRepository,
     holidayRepository: HolidayRepository,
+    settingsRepository: SettingsRepository,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
 ) : ViewModel() {
@@ -78,7 +81,8 @@ class TodayViewModel @Inject constructor(
         logRepository.observeSince(Instant.now().minus(7, ChronoUnit.DAYS)),
         ticker,
         holidayData,
-    ) { tasks, logs, now, holidays ->
+        settingsRepository.settings,
+    ) { tasks, logs, now, holidays, settings ->
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val pending = tasks.filter { it.state == TaskState.AWAITING_ACK && it.enabled }
@@ -140,6 +144,7 @@ class TodayViewModel @Inject constructor(
             empty = active.isEmpty(),
             punctualityWarning = punctualityWarning,
             holidayStatus = holidayStatus,
+            globalSoundUri = settings.soundUri,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
 

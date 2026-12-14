@@ -7,6 +7,8 @@ import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.usecase.RescheduleAllUseCase
+import com.niupitang.domain.usecase.VoicePrompt
+import com.niupitang.service.alarmcore.BuiltInVoiceSynthesizer
 import com.niupitang.service.alarmcore.DailyDigestScheduler
 import com.niupitang.service.alarmcore.NotificationFactory
 import com.niupitang.service.alarmcore.RecoveryWorker
@@ -36,6 +38,8 @@ class NiupitangApplication : Application() {
     @Inject lateinit var logRepository: ReminderLogRepository
     @Inject lateinit var unlockCoordinator: UnlockReminderCoordinator
     @Inject lateinit var crashReportRepository: CrashReportRepository
+    @Inject lateinit var voicePrompt: VoicePrompt
+    @Inject lateinit var builtInVoiceSynthesizer: BuiltInVoiceSynthesizer
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

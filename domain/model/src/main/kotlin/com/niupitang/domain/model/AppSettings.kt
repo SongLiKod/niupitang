@@ -26,7 +26,7 @@ data class AppSettings(
     val quietStartMinute: Int = 23 * 60 + 30,
     val quietEndMinute: Int = 7 * 60,
     val soundUri: String? = null,
-    /** 任务完成时播报「完成啦，糖化了」。 */
+    /** 任务完成时用中性 TTS 播报「任务已完成：任务名」。 */
     val completionSoundEnabled: Boolean = true,
     val dailyDigestEnabled: Boolean = true,
     val autoEscalateDefault: Boolean = true,
@@ -38,4 +38,12 @@ data class AppSettings(
     val guardServiceEnabled: Boolean = true,
     val crashReportOptIn: Boolean = false,
     val appLinkConfigUrl: String? = null,
+    /** 可选的常驻语音唤醒；默认关闭，开启后离开 App 会显示麦克风前台服务通知。 */
+    val voiceWakeEnabled: Boolean = false,
+    /** 自定义唤醒词；默认叠词，减少日常聊天误唤醒。与 VoiceWakeContract.DEFAULT_WAKE_PHRASE 保持一致。 */
+    val voiceWakePhrase: String = "小唐小唐",
+    /** 唤醒后等待开口的秒数；到时间仍没有语音输入才结束。 */
+    val voiceInputWaitSeconds: Int = 10,
+    /** 确认阶段没听到回答时，每隔多少秒重复询问。 */
+    val voiceConfirmWaitSeconds: Int = 10,
 )

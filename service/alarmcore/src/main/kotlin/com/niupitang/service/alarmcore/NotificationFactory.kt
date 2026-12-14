@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.domain.engine.Presentation
 import com.niupitang.domain.engine.SoundMode
 import com.niupitang.domain.engine.CHANNEL_ONGOING
@@ -59,7 +60,29 @@ class NotificationFactory @Inject constructor(
             enableVibration(false)
             setShowBadge(false)
         }
-        manager.createNotificationChannels(listOf(ongoing, pre, digest, health, guard))
+        val voiceWake = NotificationChannel(
+            VoiceWakeContract.CHANNEL_ONGOING,
+            "语音唤醒",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "开启语音唤醒后常驻；提醒你麦克风正在等待自定义唤醒词"
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
+        val voiceWakeAlert = NotificationChannel(
+            VoiceWakeContract.CHANNEL_ALERT,
+            "语音唤醒提示",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "听到唤醒词后，尝试把语音页带到前台"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        manager.createNotificationChannels(
+            listOf(ongoing, pre, digest, health, guard, voiceWake, voiceWakeAlert),
+        )
         // 穿透勿扰渠道需要「勿扰访问权限」。权限拿到后再创建，避免渠道在
         // 无权限时以 bypassDnd=false 固化，之后无法调高。
         ensureBypassChannel()
@@ -282,6 +305,105 @@ class NotificationFactory @Inject constructor(
         cancel(9100 + taskId.toInt())
         cancel(9500 + (taskId % 100).toInt())
         cancel(9800 + (taskId % 100).toInt())
+    }
+
+    /** 语音唤醒前台服务的常驻通知；始终给出可见的关闭入口。 */
+    fun voiceWakeNotification(
+        paused: Boolean,
+        message: String? = null,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ): Notification {
+        val content = voiceWakeActivityPendingIntent(includeWake = false, command = null)
+        val disableIntent = Intent(context, VoiceWakeActionReceiver::class.java).apply {
+            action = VoiceWakeContract.ACTION_DISABLE
+        }
+        val disable = PendingIntent.getBroadcast(
+            context,
+            VoiceWakeContract.NOTIFICATION_ID + 2,
+            disableIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = when {
+            message != null -> "语音唤醒需要注意"
+            paused -> "语音唤醒已开启"
+            else -> "正在听「$phrase」"
+        }
+        val text = message ?: if (paused) {
+            "App 在前台时暂停；离开后说「$phrase」就能叫出语音加任务"
+        } else {
+            "说「$phrase」打开语音加任务；点此进入设置关闭"
+        }
+        return NotificationCompat.Builder(context, VoiceWakeContract.CHANNEL_ONGOING)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "$text\n\n开启期间会显示这条常驻通知；回到 App 会自动暂停监听。",
+                ),
+            )
+            .setContentIntent(content)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .addAction(R.drawable.ic_notification_sugar, "关闭", disable)
+            .build()
+    }
+
+    /** 听到唤醒词后的高一档提示；以全屏 Intent 尝试把语音页带到前台。 */
+    fun voiceWakeAlertNotification(
+        command: String?,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ): Notification {
+        val content = voiceWakeActivityPendingIntent(includeWake = true, command = command)
+        return NotificationCompat.Builder(context, VoiceWakeContract.CHANNEL_ALERT)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("听到「$phrase」了")
+            .setContentText("点一下继续刚才那句")
+            .setContentIntent(content)
+            .setFullScreenIntent(content, true)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setTimeoutAfter(60_000L)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setColor(0xFFC87A33.toInt())
+            .build()
+    }
+
+    fun showVoiceWakeAlert(
+        command: String?,
+        phrase: String = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+    ) {
+        notify(VoiceWakeContract.ALERT_NOTIFICATION_ID, voiceWakeAlertNotification(command, phrase))
+    }
+
+    fun cancelVoiceWakeAlert() {
+        cancel(VoiceWakeContract.ALERT_NOTIFICATION_ID)
+    }
+
+    private fun voiceWakeActivityPendingIntent(includeWake: Boolean, command: String?): PendingIntent {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val intent = launch.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (includeWake) {
+                putExtra(VoiceWakeContract.EXTRA_VOICE_WAKE, true)
+                putExtra(VoiceWakeContract.EXTRA_VOICE_TEXT, command.orEmpty())
+            }
+        }
+        return PendingIntent.getActivity(
+            context,
+            if (includeWake) VoiceWakeContract.ALERT_NOTIFICATION_ID else VoiceWakeContract.NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     companion object {

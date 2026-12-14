@@ -3,6 +3,7 @@ package com.niupitang.service.alarmcore
 import android.content.Context
 import android.net.Uri
 import com.niupitang.domain.model.SoundSelection
+import java.io.File
 
 data class BuiltInReminderSound(
     val id: String,
@@ -11,119 +12,116 @@ data class BuiltInReminderSound(
     val resId: Int,
 )
 
-/** App 内置的牛皮糖语音提示音；新增音频时在 res/raw 放文件并在这里登记。 */
+/**
+ * 内置语音提示。
+ *
+ * 这里保留全部 17 条语音场景，但把文案改成中性短句；实际音频由系统 TTS
+ * 在本地生成到 cacheDir，不再播放旧版「好不好呀」的预录音频。
+ */
 object BuiltInReminderSounds {
     val all: List<BuiltInReminderSound> = listOf(
         BuiltInReminderSound(
             id = "wake_up",
-            title = "起床啦",
-            line = "起床啦，别赖床啦。伸个懒腰，今天也要甜甜的哦。",
+            title = "起床提醒",
+            line = "该起床了。",
             resId = R.raw.voice_wake_up,
         ),
         BuiltInReminderSound(
             id = "clock_in",
             title = "上班打卡",
-            line = "早呀，打卡成功啦。今天第一件事，先做掉它，好不好？",
+            line = "该上班打卡了。",
             resId = R.raw.voice_clock_in,
         ),
         BuiltInReminderSound(
             id = "clock_out",
             title = "下班打卡",
-            line = "下班咯，打卡成功。今天的任务都收好尾了吗？可别留小尾巴呀。",
+            line = "该下班打卡了。",
             resId = R.raw.voice_clock_out,
         ),
         BuiltInReminderSound(
             id = "meeting",
-            title = "开会啦",
-            line = "开会啦，快收收心。别让大家等你哦。",
+            title = "开会提醒",
+            line = "该开会了。",
             resId = R.raw.voice_meeting,
         ),
         BuiltInReminderSound(
             id = "leave_home",
-            title = "出门啦",
-            line = "要出门啦，钥匙手机带好哦。别落下小尾巴呀。",
+            title = "出门提醒",
+            line = "该出门了，请带好钥匙和手机。",
             resId = R.raw.voice_leave_home,
         ),
         BuiltInReminderSound(
             id = "rest_break",
-            title = "该歇会儿啦",
-            line = "忙这么久啦，起来活动一下嘛。喝口水，伸伸懒腰，好不好？",
+            title = "休息提醒",
+            line = "该休息一下了。",
             resId = R.raw.voice_rest_break,
         ),
         BuiltInReminderSound(
             id = "drink_water",
-            title = "喝水啦",
-            line = "该喝水啦，嘴巴干不干呀？去接一杯，甜甜地喝一口。",
+            title = "喝水提醒",
+            line = "该喝水了。",
             resId = R.raw.voice_drink_water,
         ),
         BuiltInReminderSound(
             id = "medicine",
-            title = "吃药啦",
-            line = "该吃药啦，别忘了哦。乖乖吃完，身体才会棒棒的。",
+            title = "吃药提醒",
+            line = "该吃药了。",
             resId = R.raw.voice_medicine,
         ),
         BuiltInReminderSound(
             id = "workout",
-            title = "运动啦",
-            line = "该运动啦，动起来嘛。出点汗，整个人都精神啦。",
+            title = "运动提醒",
+            line = "该运动了。",
             resId = R.raw.voice_workout,
         ),
         BuiltInReminderSound(
             id = "focus",
-            title = "专注啦",
-            line = "开始专注啦，手机先放一边。就二十五分钟，好不好？",
+            title = "专注提醒",
+            line = "开始专注。",
             resId = R.raw.voice_focus,
         ),
         BuiltInReminderSound(
             id = "sleep",
-            title = "该睡觉啦",
-            line = "该睡觉啦，手机放一边。今天辛苦啦，甜甜地睡一觉吧。",
+            title = "睡觉提醒",
+            line = "该睡觉了。",
             resId = R.raw.voice_sleep,
         ),
         BuiltInReminderSound(
             id = "stuck",
-            title = "糖黏上了",
-            line = "到点啦，牛皮糖黏上你啦。别跑嘛，就做五分钟，好不好？",
+            title = "任务提醒",
+            line = "到时间了，请处理当前提醒。",
             resId = R.raw.voice_stuck,
         ),
         BuiltInReminderSound(
             id = "dont_ignore",
-            title = "别装没看见",
-            line = "别装没看见嘛，我都盯你半天啦。先把它哄好，好不好？",
+            title = "催办提醒",
+            line = "请处理当前提醒。",
             resId = R.raw.voice_dont_ignore,
         ),
         BuiltInReminderSound(
             id = "finish_first",
             title = "完成再休息",
-            line = "先完成，再休息嘛。牛皮糖还没松口呢，再坚持一下下。",
+            line = "请先完成当前任务，再休息。",
             resId = R.raw.voice_finish_first,
         ),
         BuiltInReminderSound(
             id = "l4_stuck",
-            title = "糊住了",
-            line = "哎呀，糊住啦，跑不掉咯。先把我办掉，再去做别的，好不好？",
+            title = "强提醒",
+            line = "当前任务尚未完成，请先处理。",
             resId = R.raw.voice_l4_stuck,
         ),
         BuiltInReminderSound(
             id = "snooze_ok",
-            title = "可以稍后",
-            line = "好啦，可以稍后。但牛皮糖会记得哦，别忘啦。",
+            title = "稍后提醒",
+            line = "已稍后提醒。",
             resId = R.raw.voice_snooze_ok,
         ),
         BuiltInReminderSound(
             id = "praise",
-            title = "糖化了",
-            line = "哇，这次不错嘛。糖化了，甜甜的，继续呀。",
+            title = "完成提醒",
+            line = "任务已完成。",
             resId = R.raw.voice_praise,
         ),
-    )
-
-    /** 完成播报，不进入提醒铃声列表。 */
-    val completion: BuiltInReminderSound = BuiltInReminderSound(
-        id = "complete",
-        title = "完成啦，糖化了",
-        line = "完成啦，糖化了。哎呀，真棒呀。",
-        resId = R.raw.voice_complete,
     )
 
     fun find(id: String?): BuiltInReminderSound? = all.firstOrNull { it.id == id }
@@ -131,6 +129,12 @@ object BuiltInReminderSounds {
     fun fromSelection(value: String?): BuiltInReminderSound? =
         find(SoundSelection.builtInId(value))
 
-    fun uri(context: Context, sound: BuiltInReminderSound): Uri =
-        Uri.parse("android.resource://${context.packageName}/${sound.resId}")
+    /** 系统 TTS 生成的本地音频；还没生成好时返回 null，调用方回落到系统闹钟音。 */
+    fun generatedFile(context: Context, sound: BuiltInReminderSound): File =
+        File(context.cacheDir, "builtin_voice/${sound.id}_${sound.line.hashCode()}.wav")
+
+    fun uri(context: Context, sound: BuiltInReminderSound): Uri? =
+        generatedFile(context, sound)
+            .takeIf { it.length() > 0L }
+            ?.let(Uri::fromFile)
 }

@@ -1,10 +1,14 @@
 package com.niupitang.feature.settings
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.Build
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,6 +38,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -55,10 +60,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AppVersion
 import com.niupitang.core.common.TimeText
+import com.niupitang.core.common.VoiceWakeContract
+import com.niupitang.core.common.VoiceWakePhrase
 import com.niupitang.core.design.alarm.displayName
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
@@ -94,6 +105,7 @@ import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
 import com.niupitang.domain.model.ThemeMode
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
+import com.niupitang.service.alarmcore.VoiceWakeService
 
 @Composable
 fun SettingsScreen(
@@ -131,6 +143,98 @@ fun SettingsScreen(
         val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         viewModel.update {
             it.copy(soundUri = uri?.takeIf { picked -> picked != defaultUri }?.toString())
+        }
+    }
+
+    var confirmVoiceWake by remember { mutableStateOf(false) }
+    var wakePhraseDialogOpen by remember { mutableStateOf(false) }
+    var wakePhraseDraft by remember { mutableStateOf("") }
+    var voiceWaitDialogTarget by remember { mutableStateOf<Int?>(null) }
+    var permissionTick by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permissionTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val micGranted = remember(permissionTick, context) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+    val notificationsEnabled = remember(permissionTick, context) {
+        VoiceWakeService.notificationsEnabled(context)
+    }
+    val speechAvailable = remember(permissionTick, context) {
+        SpeechRecognizer.isRecognitionAvailable(context)
+    }
+    val wakeBlockedReason = when {
+        !micGranted -> "缺少麦克风权限"
+        !notificationsEnabled -> "通知或「语音唤醒」渠道被关闭，无法显示常驻提示"
+        !speechAvailable -> "系统语音识别不可用"
+        else -> null
+    }
+
+    fun enableVoiceWake() {
+        viewModel.setVoiceWakeEnabled(true)
+        VoiceWakeService.start(context)
+        Toast.makeText(
+            context,
+            "语音唤醒已开启：离开 App 后说「${settings.voiceWakePhrase}」",
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    val voiceWakePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        permissionTick++
+        val grantedNow = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        val notificationsNow = VoiceWakeService.notificationsEnabled(context)
+        val speechNow = SpeechRecognizer.isRecognitionAvailable(context)
+        if (grantedNow && notificationsNow && speechNow) {
+            enableVoiceWake()
+        } else {
+            viewModel.setVoiceWakeEnabled(false)
+            val reason = when {
+                !grantedNow -> "没有麦克风权限，语音唤醒没有开启"
+                !notificationsNow -> "通知或「语音唤醒」渠道被关闭；常驻提示不可见时不会开启语音唤醒"
+                else -> "系统语音识别不可用，语音唤醒没有开启"
+            }
+            Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestVoiceWakeEnable() {
+        if (!speechAvailable) {
+            Toast.makeText(context, "系统语音识别不可用，先检查语音服务", Toast.LENGTH_LONG).show()
+            return
+        }
+        val needed = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }.filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (needed.isEmpty()) {
+            if (notificationsEnabled) {
+                enableVoiceWake()
+            } else {
+                Toast.makeText(
+                    context,
+                    "通知或「语音唤醒」渠道被系统关闭，请先在权限自检里打开",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        } else {
+            voiceWakePermissionLauncher.launch(needed.toTypedArray())
         }
     }
 
@@ -212,6 +316,83 @@ fun SettingsScreen(
                     }
                 }
                 item { DividerLine() }
+                item { SugarSectionTitle("语音") }
+                item {
+                    SugarSettingRow(
+                        title = "语音唤醒",
+                        subtitle = when {
+                            settings.voiceWakeEnabled && wakeBlockedReason != null ->
+                                "已开启，但$wakeBlockedReason；点这里重试"
+                            settings.voiceWakeEnabled ->
+                                "已开启 · 离开 App 后说「${settings.voiceWakePhrase}」叫出语音加任务"
+                            else ->
+                                "关闭 · 开启后说「${settings.voiceWakePhrase}」就能免手点；默认关闭"
+                        },
+                        icon = SugarIcons.Mic,
+                        onClick = {
+                            if (!settings.voiceWakeEnabled) {
+                                confirmVoiceWake = true
+                            } else if (wakeBlockedReason != null) {
+                                requestVoiceWakeEnable()
+                            }
+                        },
+                        trailing = {
+                            Switch(
+                                checked = settings.voiceWakeEnabled,
+                                onCheckedChange = { checked ->
+                                    if (checked) {
+                                        confirmVoiceWake = true
+                                    } else {
+                                        viewModel.setVoiceWakeEnabled(false)
+                                        VoiceWakeService.stop(context)
+                                    }
+                                },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "唤醒词",
+                        subtitle = "「${settings.voiceWakePhrase}」 · 点这里自定义",
+                        icon = SugarIcons.Edit,
+                        onClick = {
+                            wakePhraseDraft = settings.voiceWakePhrase
+                            wakePhraseDialogOpen = true
+                        },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "语音输入等待",
+                        subtitle = "${settings.voiceInputWaitSeconds} 秒 · 没开口才结束",
+                        icon = SugarIcons.Clock,
+                        onClick = { voiceWaitDialogTarget = 0 },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "确认重问间隔",
+                        subtitle = "${settings.voiceConfirmWaitSeconds} 秒 · 没确认时重复问",
+                        icon = SugarIcons.Mic,
+                        onClick = { voiceWaitDialogTarget = 1 },
+                    )
+                }
+                item {
+                    Text(
+                        "唤醒后牛皮糖会先回应「我在」，再打开语音页。默认等你 ${settings.voiceInputWaitSeconds} 秒开口；" +
+                            "确认没听到会每 ${settings.voiceConfirmWaitSeconds} 秒重复问一次，直到你回答或退出。" +
+                            "唤醒词只在离开 App 后监听，回到 App 自动暂停；建议用两个词叠起来（例如「${VoiceWakeContract.DEFAULT_WAKE_PHRASE}」）" +
+                            "减少误唤醒。麦克风、通知和系统语音识别缺一不可。持续监听会增加耗电，" +
+                            "部分机型的系统识别可能有提示音；系统语音服务可能联网，牛皮糖不保存音频。",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
+                    )
+                }
+                item { DividerLine() }
                 item { SugarSectionTitle("夜间与防滥用") }
                 item {
                     SugarSettingRow(
@@ -274,7 +455,7 @@ fun SettingsScreen(
                     SugarSettingRow(
                         title = "完成播报",
                         subtitle = if (settings.completionSoundEnabled) {
-                            "完成时播报「完成啦，糖化了」"
+                            "完成时播报「任务已完成：任务名」"
                         } else {
                             "已关闭；完成时不出声"
                         },
@@ -471,13 +652,66 @@ fun SettingsScreen(
             onDismiss = { confirmDowngrade = false },
         )
     }
+    if (confirmVoiceWake) {
+        SugarConfirmDialog(
+            title = "开启语音唤醒？",
+            message = "开启后，离开牛皮糖会显示一条常驻通知，并持续用系统语音服务听唤醒词" +
+                "「${settings.voiceWakePhrase}」。唤醒后会先说「我在」再打开语音页。可能增加耗电；" +
+                "系统语音服务可能联网，但牛皮糖不上传、不保存音频。只在需要时开启，随时可关。",
+            confirmText = "开启",
+            onConfirm = {
+                confirmVoiceWake = false
+                requestVoiceWakeEnable()
+            },
+            onDismiss = { confirmVoiceWake = false },
+        )
+    }
+    if (wakePhraseDialogOpen) {
+        WakePhraseDialog(
+            value = wakePhraseDraft,
+            onValueChange = { wakePhraseDraft = it },
+            onDismiss = { wakePhraseDialogOpen = false },
+            onConfirm = {
+                viewModel.setVoiceWakePhrase(wakePhraseDraft)
+                wakePhraseDialogOpen = false
+            },
+        )
+    }
+    voiceWaitDialogTarget?.let { target ->
+        VoiceWaitDialog(
+            title = if (target == 0) "语音输入等待" else "确认重问间隔",
+            subtitle = if (target == 0) {
+                "唤醒后多久没开口就结束这次语音输入。"
+            } else {
+                "没听到确认或重新说时，隔多久再问一次。"
+            },
+            options = if (target == 0) listOf(5, 10, 15, 20, 30) else listOf(5, 10, 15, 20),
+            selected = if (target == 0) {
+                settings.voiceInputWaitSeconds
+            } else {
+                settings.voiceConfirmWaitSeconds
+            },
+            onSelect = { seconds ->
+                viewModel.update {
+                    if (target == 0) {
+                        it.copy(voiceInputWaitSeconds = seconds)
+                    } else {
+                        it.copy(voiceConfirmWaitSeconds = seconds)
+                    }
+                }
+                voiceWaitDialogTarget = null
+            },
+            onDismiss = { voiceWaitDialogTarget = null },
+        )
+    }
     if (soundPickerOpen) {
         SugarSoundPickerDialog(
             title = "提醒声音",
-            subtitle = "系统默认，或挑一条牛皮糖语音；播放时走闹钟音量。",
+            subtitle = "系统默认、系统铃声，或 17 条中性内置语音。",
             selectedKey = when {
                 settings.soundUri == null -> SoundSelection.SYSTEM_DEFAULT
-                SoundSelection.isBuiltIn(settings.soundUri) -> settings.soundUri
+                BuiltInReminderSounds.fromSelection(settings.soundUri) != null -> settings.soundUri
+                SoundSelection.isBuiltIn(settings.soundUri) -> SoundSelection.SYSTEM_DEFAULT
                 else -> SugarSoundPickerKeys.SYSTEM_PICKER
             },
             options = settingsSoundOptions(
@@ -510,7 +744,7 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { soundPickerOpen = false },
-            note = "内置语音随提醒循环播放；系统默认会跟随手机闹钟设置。",
+            note = "内置语音用系统 TTS 在本地生成；首次启动或还没生成好时，提醒会先用系统默认闹钟音。",
         )
     }
 }
@@ -540,7 +774,7 @@ private fun settingsSoundOptions(
                 key = SoundSelection.builtIn(sound.id),
                 title = sound.title,
                 subtitle = sound.line,
-                previewUri = BuiltInReminderSounds.uri(context, sound).toString(),
+                previewUri = BuiltInReminderSounds.uri(context, sound)?.toString(),
                 section = "牛皮糖语音",
             ),
         )
@@ -549,8 +783,9 @@ private fun settingsSoundOptions(
 
 private fun soundSubtitle(value: String?): String = when {
     value == null -> "系统默认闹钟音"
-    SoundSelection.isBuiltIn(value) ->
+    SoundSelection.isBuiltIn(value) && BuiltInReminderSounds.fromSelection(value) != null ->
         "牛皮糖语音 · ${BuiltInReminderSounds.fromSelection(value)?.title ?: "已选择"}"
+    SoundSelection.isBuiltIn(value) -> "内置语音 · 音频还没生成好，先用系统默认闹钟音"
     else -> "系统铃声 · 已自定义"
 }
 
@@ -770,6 +1005,100 @@ private fun sugarSwitchColors(checked: Color, uncheckedThumb: Color, uncheckedTr
         uncheckedThumbColor = uncheckedThumb,
         uncheckedTrackColor = uncheckedTrack,
     )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceWaitDialog(
+    title: String,
+    subtitle: String,
+    options: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard {
+            Text(title, style = SugarText.topTitle, color = colors.ink)
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, color = colors.ink2, fontSize = 12.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(12.dp))
+            SugarChipFlow {
+                options.forEach { seconds ->
+                    SugarChip(
+                        text = "$seconds 秒",
+                        selected = selected == seconds,
+                        onClick = { onSelect(seconds) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("关闭", color = colors.ink2) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WakePhraseDialog(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    val normalized = VoiceWakePhrase.normalizePhrase(value)
+    val valid = VoiceWakePhrase.isValidPhrase(value)
+    val repeated = VoiceWakePhrase.looksRepeated(value)
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard {
+            Text("设置唤醒词", style = SugarText.topTitle, color = colors.ink)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "默认「${VoiceWakeContract.DEFAULT_WAKE_PHRASE}」。建议用两个词叠起来，越短越容易被日常聊天误触发。",
+                color = colors.ink2,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            SugarTextField(
+                value = value,
+                onValueChange = onValueChange,
+                label = "唤醒词",
+                placeholder = VoiceWakeContract.DEFAULT_WAKE_PHRASE,
+                singleLine = true,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    !valid -> "需要 ${VoiceWakePhrase.MIN_PHRASE_LENGTH}–${VoiceWakePhrase.MAX_PHRASE_LENGTH} 个字；只保留文字和数字，空格和标点会自动去掉"
+                    repeated -> "将使用「$normalized」· 叠词更稳"
+                    normalized.length <= VoiceWakePhrase.MAX_PHRASE_LENGTH / 2 ->
+                        "将使用「$normalized」· 建议再叠一个词，例如「$normalized$normalized」"
+                    else -> "将使用「$normalized」· 这个长度可以，但更建议用短叠词"
+                },
+                color = if (valid) colors.ink2 else colors.alert,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            TextButton(
+                onClick = { onValueChange(VoiceWakeContract.DEFAULT_WAKE_PHRASE) },
+                modifier = Modifier.align(Alignment.Start),
+            ) {
+                Text("恢复默认", color = colors.caramel, fontSize = 12.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("取消", color = colors.ink2) }
+                TextButton(onClick = onConfirm, enabled = valid) {
+                    Text("保存", color = if (valid) colors.caramel else colors.ink2)
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

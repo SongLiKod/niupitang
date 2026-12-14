@@ -8,6 +8,7 @@ android {
 
 dependencies {
     implementation(project(":data:applink"))
+    implementation(project(":service:alarmcore"))
     implementation(project(":service:launcher"))
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.junit)

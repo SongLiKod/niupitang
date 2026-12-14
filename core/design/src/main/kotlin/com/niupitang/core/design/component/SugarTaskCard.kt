@@ -31,6 +31,8 @@ fun SugarTaskCard(
     now: Instant,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    appLabel: String? = null,
+    soundLabel: String? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
@@ -98,6 +100,26 @@ fun SugarTaskCard(
                     } else if (!task.enabled) {
                         Spacer(Modifier.height(3.dp))
                         Text("已暂停，不会再响", color = colors.ink2, fontSize = 12.sp)
+                    }
+                    if (appLabel != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "打开：$appLabel",
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (soundLabel != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "铃声：$soundLabel",
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
                 trailing?.invoke()

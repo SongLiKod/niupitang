@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +64,7 @@ private object Routes {
 private val topLevelRoutes = listOf(Routes.TODAY, Routes.TASKS, Routes.LOG, Routes.SETTINGS)
 
 @Composable
-fun NiupitangApp(modifier: Modifier = Modifier) {
+fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -77,6 +78,15 @@ fun NiupitangApp(modifier: Modifier = Modifier) {
         NavItem(SugarIcons.Settings, "设置"),
     )
     val springSpec = spring<androidx.compose.ui.unit.IntOffset>(stiffness = 320f, dampingRatio = 0.9f)
+
+    // 语音唤醒可能把 App 从后台拉起；每次请求都重建语音页，让 ViewModel 消费新文本。
+    LaunchedEffect(voiceWakeRequestId) {
+        if (voiceWakeRequestId <= 0L) return@LaunchedEffect
+        navController.navigate(Routes.VOICE) {
+            popUpTo(Routes.VOICE) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
 
     CompositionLocalProvider(LocalNavCollapsed provides collapsed) {
         Box(modifier.fillMaxSize()) {

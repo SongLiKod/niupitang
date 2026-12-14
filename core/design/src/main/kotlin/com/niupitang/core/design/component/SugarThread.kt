@@ -26,21 +26,31 @@ fun SugarThread(
     thickness: Dp = 1.5.dp,
     color: Color? = null,
     animated: Boolean = false,
+    alpha: Float = 1f,
 ) {
     val colors = LocalSugarColors.current
-    val transition = rememberInfiniteTransition(label = "sugar_thread")
-    val wave by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3200), RepeatMode.Reverse),
-        label = "wave",
-    )
+    val wave = if (animated) {
+        val transition = rememberInfiniteTransition(label = "sugar_thread")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(3200), RepeatMode.Reverse),
+            label = "wave",
+        )
+        value
+    } else {
+        0.5f
+    }
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
         animationSpec = tween(520),
         label = "thread_progress",
     )
     val p = if (animated) (0.15f + wave * 0.85f) * progress else animatedProgress
+    val baseColor = color ?: colors.caramel
+    val drawColor = baseColor.copy(
+        alpha = (baseColor.alpha * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f),
+    )
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -53,14 +63,14 @@ fun SugarThread(
             )
         }
         clipRect(right = w * p.coerceIn(0f, 1f)) {
-            drawPath(path, color = color ?: colors.caramel, style = androidx.compose.ui.graphics.drawscope.Stroke(
+            drawPath(path, color = drawColor, style = androidx.compose.ui.graphics.drawscope.Stroke(
                 width = thickness.toPx(),
                 cap = androidx.compose.ui.graphics.StrokeCap.Round,
             ))
         }
         if (p > 0.02f) {
             drawCircle(
-                color = color ?: colors.caramel,
+                color = drawColor,
                 radius = thickness.toPx() * 0.9f,
                 center = Offset(w * p.coerceIn(0f, 1f), h * 0.38f),
             )

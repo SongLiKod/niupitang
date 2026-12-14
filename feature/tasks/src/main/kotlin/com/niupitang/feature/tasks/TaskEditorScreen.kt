@@ -348,7 +348,9 @@ fun TaskEditorScreen(
             selectedKey = when {
                 task.soundUri == null -> SugarSoundPickerKeys.INHERIT
                 task.soundUri == SoundSelection.SYSTEM_DEFAULT -> SoundSelection.SYSTEM_DEFAULT
-                SoundSelection.isBuiltIn(task.soundUri) -> task.soundUri
+                SoundSelection.isBuiltIn(task.soundUri) &&
+                    BuiltInReminderSounds.fromSelection(task.soundUri) != null -> task.soundUri
+                SoundSelection.isBuiltIn(task.soundUri) -> SoundSelection.SYSTEM_DEFAULT
                 else -> SugarSoundPickerKeys.SYSTEM_PICKER
             },
             options = taskSoundOptions(
@@ -382,7 +384,7 @@ fun TaskEditorScreen(
                 showSoundPicker = false
             },
             onDismiss = { showSoundPicker = false },
-            note = "只覆盖这条任务的提醒音；完成播报是全局开关。",
+            note = "只覆盖这条任务的提醒音；内置语音由系统 TTS 本地生成，还没生成好时先用系统默认闹钟音。",
         )
     }
 }
@@ -423,7 +425,7 @@ private fun taskSoundOptions(
                 key = SoundSelection.builtIn(sound.id),
                 title = sound.title,
                 subtitle = sound.line,
-                previewUri = BuiltInReminderSounds.uri(context, sound).toString(),
+                previewUri = BuiltInReminderSounds.uri(context, sound)?.toString(),
                 section = "牛皮糖语音",
             ),
         )
@@ -436,5 +438,7 @@ private fun globalPreviewUri(
     defaultPreviewUri: String?,
 ): String? =
     BuiltInReminderSounds.fromSelection(globalSound)?.let {
-        BuiltInReminderSounds.uri(context, it).toString()
-    } ?: globalSound?.takeIf { it != SoundSelection.SYSTEM_DEFAULT } ?: defaultPreviewUri
+        BuiltInReminderSounds.uri(context, it)?.toString()
+    } ?: globalSound
+        ?.takeIf { !SoundSelection.isBuiltIn(it) && it != SoundSelection.SYSTEM_DEFAULT }
+        ?: defaultPreviewUri

@@ -5,6 +5,7 @@ import com.niupitang.domain.engine.SceneDetector
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.usecase.TaskCompletionAnnouncer
+import com.niupitang.domain.usecase.VoicePrompt
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -23,6 +24,9 @@ abstract class AlarmCoreModule {
     abstract fun bindTaskCompletionAnnouncer(
         impl: SugarTaskCompletionAnnouncer,
     ): TaskCompletionAnnouncer
+
+    @Binds @Singleton
+    abstract fun bindVoicePrompt(impl: VoicePromptPlayer): VoicePrompt
 
     companion object {
         @Provides @Singleton

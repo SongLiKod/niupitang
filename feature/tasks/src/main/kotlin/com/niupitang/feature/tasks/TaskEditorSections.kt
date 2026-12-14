@@ -431,8 +431,9 @@ private fun taskSoundLabel(taskSound: String?, globalSound: String?): String =
 
 internal fun selectionLabel(value: String?): String = when {
     value == null || value == SoundSelection.SYSTEM_DEFAULT -> "系统默认闹钟音"
-    SoundSelection.isBuiltIn(value) ->
+    SoundSelection.isBuiltIn(value) && BuiltInReminderSounds.fromSelection(value) != null ->
         "牛皮糖语音 · ${BuiltInReminderSounds.fromSelection(value)?.title ?: "已选择"}"
+    SoundSelection.isBuiltIn(value) -> "内置语音 · 音频还没生成好，先用系统默认闹钟音"
     else -> "系统铃声 · 已自定义"
 }
 

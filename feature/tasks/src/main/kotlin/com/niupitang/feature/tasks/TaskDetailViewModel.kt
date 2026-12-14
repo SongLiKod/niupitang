@@ -75,8 +75,13 @@ class TaskDetailViewModel @Inject constructor(
     val effects: Flow<TaskDetailEffect> = _effects.receiveAsFlow()
 
     fun complete() = viewModelScope.launch {
+        val title = state.value.task?.title ?: "任务"
         completeTask(taskId)
-        _effects.send(TaskDetailEffect.Message("算你狠，走了。"))
+        _effects.send(
+            TaskDetailEffect.Message(
+                "已完成「$title」本次提醒；一次性任务可在「已完成」里重新开启，重复任务会进入下一次",
+            ),
+        )
     }
 
     fun snooze() = viewModelScope.launch {
@@ -95,13 +100,20 @@ class TaskDetailViewModel @Inject constructor(
     }
 
     fun toggle() = viewModelScope.launch {
-        when (toggleEnabled(taskId)) {
+        val title = state.value.task?.title ?: "任务"
+        val message = when (toggleEnabled(taskId)) {
+            ToggleTaskResult.PAUSED ->
+                "已暂停「$title」；不会再提醒"
+            ToggleTaskResult.RESUMED ->
+                "已恢复「$title」；会按规则继续提醒"
             ToggleTaskResult.REOPENED ->
-                _effects.send(TaskDetailEffect.Message("已重新开启，等待下一次提醒"))
+                "已重新开启「$title」，等待下一次提醒"
             ToggleTaskResult.REOPEN_FAILED ->
-                _effects.send(TaskDetailEffect.Message("重新开启失败：截止日期已过或没有可用的下次时间，请先编辑任务"))
-            else -> Unit
+                "「$title」重新开启失败：截止日期已过或没有可用的下次时间，请先编辑任务"
+            ToggleTaskResult.NOT_FOUND ->
+                "任务不存在，可能已被删除"
         }
+        _effects.send(TaskDetailEffect.Message(message))
     }
 
     fun delete() = viewModelScope.launch {

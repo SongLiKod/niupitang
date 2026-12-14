@@ -1,5 +1,8 @@
 package com.niupitang.feature.tasks
 
+import android.content.Context
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,11 +24,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,9 +40,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.LocalNavCollapsed
@@ -56,7 +60,9 @@ import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
+import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
+import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -69,11 +75,13 @@ fun TasksScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = LocalSugarColors.current
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     var pendingDelete by remember { mutableStateOf<Task?>(null) }
     var pendingComplete by remember { mutableStateOf<Task?>(null) }
-    val snackbarHostState = remember { SnackbarHostState() }
+    var pendingToggle by remember { mutableStateOf<Task?>(null) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
         if (navCollapsed == null) return@LaunchedEffect
@@ -84,7 +92,7 @@ fun TasksScreen(
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is TasksEffect.Message -> snackbarHostState.showSnackbar(effect.text)
+                is TasksEffect.Failure -> errorMessage = effect.text
             }
         }
     }
@@ -99,7 +107,7 @@ fun TasksScreen(
                     SugarLargeTitle(
                         title = "全部任务",
                         scrollOffset = listState.firstVisibleItemScrollOffset,
-                        subtitle = "横滑：完成 / 暂停 · 完成前会再确认一次",
+                        subtitle = "横滑：完成 / 暂停 · 操作前会确认",
                         actions = {
                             SugarIconButton(
                                 icon = SugarIcons.Mic,
@@ -137,12 +145,20 @@ fun TasksScreen(
                 } else {
                     items(visible.size, key = { visible[it].id }) { index ->
                         val task = visible[index]
+                        val appLabel = remember(task.id, task.appPackage, task.appLabel) {
+                            taskAppLabel(context, task)
+                        }
+                        val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
+                            taskSoundLabel(context, task, state.globalSoundUri)
+                        }
                         SwipeableTaskRow(
                             task = task,
                             now = state.now,
+                            appLabel = appLabel,
+                            soundLabel = soundLabel,
                             onClick = { onOpenTask(task.id) },
                             onComplete = { pendingComplete = task },
-                            onToggle = { viewModel.toggle(task) },
+                            onToggle = { pendingToggle = task },
                             onDelete = { pendingDelete = task },
                         )
                     }
@@ -160,26 +176,49 @@ fun TasksScreen(
             ) {
                 Icon(SugarIcons.Add, "新建任务", modifier = Modifier.size(24.dp))
             }
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 156.dp),
-            )
         }
     }
 
     pendingComplete?.let { task ->
         SugarConfirmDialog(
             title = "把「${task.title}」标记完成？",
-            message = "如果只是误滑，点取消。完成后也可以在「已完成」里重新开启。",
+            message = "完成后会按规则进入下一次；一次性任务可以在「已完成」里重新开启。",
             confirmText = "完成",
             onConfirm = {
                 pendingComplete = null
                 viewModel.complete(task)
             },
             onDismiss = { pendingComplete = null },
+        )
+    }
+
+    pendingToggle?.let { task ->
+        val terminal = task.state == com.niupitang.domain.model.TaskState.DONE ||
+            task.state == com.niupitang.domain.model.TaskState.ARCHIVED
+        val title = when {
+            terminal -> "重新开启「${task.title}」？"
+            task.enabled -> "暂停「${task.title}」的提醒？"
+            else -> "恢复「${task.title}」的提醒？"
+        }
+        val message = when {
+            terminal -> "会按当前规则重新计算下一次提醒；如果截止日期已过，可能会失败。"
+            task.enabled -> "暂停后不会再提醒，可以在「已暂停」里恢复。"
+            else -> "恢复后会按当前规则继续提醒。"
+        }
+        val confirmText = when {
+            terminal -> "重新开启"
+            task.enabled -> "暂停"
+            else -> "恢复"
+        }
+        SugarConfirmDialog(
+            title = title,
+            message = message,
+            confirmText = confirmText,
+            onConfirm = {
+                pendingToggle = null
+                viewModel.toggle(task)
+            },
+            onDismiss = { pendingToggle = null },
         )
     }
 
@@ -196,12 +235,61 @@ fun TasksScreen(
             onDismiss = { pendingDelete = null },
         )
     }
+
+    errorMessage?.let { message ->
+        TaskErrorDialog(message = message, onDismiss = { errorMessage = null })
+    }
 }
+
+@Composable
+private fun TaskErrorDialog(message: String, onDismiss: () -> Unit) {
+    val colors = LocalSugarColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard {
+            Text("操作没有完成", style = SugarText.topTitle, color = colors.ink)
+            Spacer(Modifier.height(6.dp))
+            Text(message, color = colors.ink2, fontSize = 13.sp, lineHeight = 20.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) {
+                    Text("知道了", color = colors.caramel)
+                }
+            }
+        }
+    }
+}
+
+private fun taskAppLabel(context: Context, task: Task): String? {
+    task.appLabel?.takeIf { it.isNotBlank() }?.let { return it }
+    val pkg = task.appPackage?.takeIf { it.isNotBlank() } ?: return null
+    val pm = context.packageManager
+    return runCatching {
+        val info = pm.getApplicationInfo(pkg, 0)
+        pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+    }.getOrNull() ?: pkg
+}
+
+private fun taskSoundLabel(context: Context, task: Task, globalSoundUri: String?): String? {
+    val override = task.soundUri
+    if (override == SoundSelection.SYSTEM_DEFAULT) return null
+    val effective = if (override.isNullOrBlank()) globalSoundUri else override
+    if (effective.isNullOrBlank() || effective == SoundSelection.SYSTEM_DEFAULT) return null
+    val label = BuiltInReminderSounds.fromSelection(effective)?.title
+        ?: ringtoneTitle(context, effective)
+        ?: "自定义铃声"
+    return if (override.isNullOrBlank()) "全局 · $label" else label
+}
+
+private fun ringtoneTitle(context: Context, value: String): String? = runCatching {
+    RingtoneManager.getRingtone(context, Uri.parse(value))?.getTitle(context)
+}.getOrNull()?.takeIf { it.isNotBlank() }
 
 @Composable
 private fun SwipeableTaskRow(
     task: Task,
     now: java.time.Instant,
+    appLabel: String?,
+    soundLabel: String?,
     onClick: () -> Unit,
     onComplete: () -> Unit,
     onToggle: () -> Unit,
@@ -253,6 +341,8 @@ private fun SwipeableTaskRow(
                 task = task,
                 now = now,
                 onClick = onClick,
+                appLabel = appLabel,
+                soundLabel = soundLabel,
                 trailing = {
                     TaskActionsMenu(
                         task = task,

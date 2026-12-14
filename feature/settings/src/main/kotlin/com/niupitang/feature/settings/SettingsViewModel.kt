@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.niupitang.core.common.VoiceWakePhrase
 import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.AppLinkConfigRepository
 import com.niupitang.domain.model.BackupRepository
@@ -69,6 +70,23 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setTheme(themeId: ThemeId) = update { it.copy(themeId = themeId) }
+
+    fun setVoiceWakeEnabled(enabled: Boolean) = update { it.copy(voiceWakeEnabled = enabled) }
+
+    fun setVoiceWakePhrase(value: String) = viewModelScope.launch {
+        val normalized = VoiceWakePhrase.normalizePhrase(value)
+        if (!VoiceWakePhrase.isValidPhrase(normalized)) {
+            _effects.send(
+                SettingsEffect.Toast(
+                    "唤醒词需要 ${VoiceWakePhrase.MIN_PHRASE_LENGTH}–" +
+                        "${VoiceWakePhrase.MAX_PHRASE_LENGTH} 个字",
+                ),
+            )
+            return@launch
+        }
+        settingsRepository.update { it.copy(voiceWakePhrase = normalized) }
+        _effects.send(SettingsEffect.Toast("唤醒词已改为「$normalized」"))
+    }
 
     fun downgradeAllTasks() = viewModelScope.launch {
         downgradeAll()
