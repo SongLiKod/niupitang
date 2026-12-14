@@ -1,5 +1,19 @@
 package com.niupitang.feature.today
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,17 +33,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
@@ -50,6 +73,9 @@ import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
+import com.niupitang.domain.model.SoundSelection
+import com.niupitang.domain.model.Task
+import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
@@ -65,6 +91,8 @@ fun TodayScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
+    val context = LocalContext.current
+    val ambientMotionEnabled = rememberAmbientMotionEnabled()
     val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
         if (navCollapsed == null) return@LaunchedEffect
@@ -105,8 +133,10 @@ fun TodayScreen(
                     },
                 )
             }
-            item {
-                HeroCountdown(state)
+            if (state.pending.isNotEmpty() || state.nextTask != null) {
+                item {
+                    HeroCountdown(state, ambientMotionEnabled)
+                }
             }
             if (state.pending.isNotEmpty()) {
                 item {
@@ -118,12 +148,21 @@ fun TodayScreen(
                     )
                 }
                 items(state.pending.size) { index ->
+                    val task = state.pending[index]
+                    val appLabel = remember(task.id, task.appPackage, task.appLabel) {
+                        taskAppLabel(context, task)
+                    }
+                    val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
+                        taskSoundLabel(context, task, state.globalSoundUri)
+                    }
                     PendingCard(
-                        task = state.pending[index],
+                        task = task,
                         now = state.now,
-                        onComplete = { viewModel.complete(state.pending[index]) },
-                        onSnooze = { viewModel.snooze(state.pending[index]) },
-                        onOpen = { onOpenTask(state.pending[index].id) },
+                        appLabel = appLabel,
+                        soundLabel = soundLabel,
+                        onComplete = { viewModel.complete(task) },
+                        onSnooze = { viewModel.snooze(task) },
+                        onOpen = { onOpenTask(task.id) },
                     )
                 }
             }
@@ -175,10 +214,18 @@ fun TodayScreen(
             } else {
                 items(state.recent.size) { index ->
                     val task = state.recent[index]
+                    val appLabel = remember(task.id, task.appPackage, task.appLabel) {
+                        taskAppLabel(context, task)
+                    }
+                    val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
+                        taskSoundLabel(context, task, state.globalSoundUri)
+                    }
                     SugarTaskCard(
                         task = task,
                         now = state.now,
                         onClick = { onOpenTask(task.id) },
+                        appLabel = appLabel,
+                        soundLabel = soundLabel,
                         modifier = Modifier.padding(horizontal = SugarSpacing.page),
                     )
                 }
@@ -191,8 +238,84 @@ fun TodayScreen(
 @Composable
 private fun colors() = LocalSugarColors.current
 
+private fun taskAppLabel(context: Context, task: Task): String? {
+    task.appLabel?.takeIf { it.isNotBlank() }?.let { return it }
+    val pkg = task.appPackage?.takeIf { it.isNotBlank() } ?: return null
+    val pm = context.packageManager
+    return runCatching {
+        val info = pm.getApplicationInfo(pkg, 0)
+        pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+    }.getOrNull() ?: pkg
+}
+
+private fun taskSoundLabel(context: Context, task: Task, globalSoundUri: String?): String? {
+    val override = task.soundUri
+    if (override == SoundSelection.SYSTEM_DEFAULT) return null
+    val effective = if (override.isNullOrBlank()) globalSoundUri else override
+    if (effective.isNullOrBlank() || effective == SoundSelection.SYSTEM_DEFAULT) return null
+    val label = BuiltInReminderSounds.fromSelection(effective)?.title
+        ?: ringtoneTitle(context, effective)
+        ?: "自定义铃声"
+    return if (override.isNullOrBlank()) "全局 · $label" else label
+}
+
+private fun ringtoneTitle(context: Context, value: String): String? = runCatching {
+    RingtoneManager.getRingtone(context, Uri.parse(value))?.getTitle(context)
+}.getOrNull()?.takeIf { it.isNotBlank() }
+
+/**
+ * 省电模式、系统减少动态、页面不可见时停掉「下一次」卡片的氛围动画。
+ * 动画本身仍保留静态边框/底线，模块内容不变。
+ */
 @Composable
-private fun HeroCountdown(state: TodayUiState) {
+private fun rememberAmbientMotionEnabled(): Boolean {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    fun currentEnabled(): Boolean {
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            return false
+        }
+        if (context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) {
+            return false
+        }
+        val resolver = context.contentResolver
+        val scales = listOf(
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            Settings.Global.TRANSITION_ANIMATION_SCALE,
+            Settings.Global.WINDOW_ANIMATION_SCALE,
+        )
+        if (scales.any { Settings.Global.getFloat(resolver, it, 1f) == 0f }) {
+            return false
+        }
+        return true
+    }
+
+    var enabled by remember { mutableStateOf(currentEnabled()) }
+    DisposableEffect(context, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ -> enabled = currentEnabled() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                enabled = currentEnabled()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+    return enabled
+}
+
+@Composable
+private fun HeroCountdown(state: TodayUiState, ambientMotionEnabled: Boolean) {
     val colors = LocalSugarColors.current
     val next = state.nextTask
     val pending = state.pending.firstOrNull()
@@ -201,6 +324,8 @@ private fun HeroCountdown(state: TodayUiState) {
             .fillMaxWidth()
             .padding(horizontal = SugarSpacing.page),
         contentPadding = PaddingValues(20.dp),
+        ambientEdge = true,
+        ambientMotionEnabled = ambientMotionEnabled,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -237,10 +362,36 @@ private fun HeroCountdown(state: TodayUiState) {
             alertTint = pending != null,
         )
         Spacer(Modifier.height(6.dp))
+        val threadCycle = if (ambientMotionEnabled) {
+            val transition = rememberInfiniteTransition(label = "next_thread")
+            val value by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 7000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "next_thread_cycle",
+            )
+            value
+        } else {
+            1f
+        }
+        val threadProgress = when {
+            !ambientMotionEnabled -> 1f
+            threadCycle < 0.45f -> (threadCycle / 0.45f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+        val threadAlpha = when {
+            !ambientMotionEnabled -> 1f
+            threadCycle < 0.60f -> 1f
+            else -> (1f - (threadCycle - 0.60f) / 0.40f).coerceIn(0f, 1f)
+        }
         SugarThread(
             modifier = Modifier.fillMaxWidth().height(24.dp),
-            animated = pending != null,
-            progress = 1f,
+            animated = pending != null && ambientMotionEnabled,
+            progress = threadProgress,
+            alpha = threadAlpha,
         )
     }
 }
@@ -328,6 +479,8 @@ private fun HolidayStatusCard(status: HolidayStatus) {
 private fun PendingCard(
     task: com.niupitang.domain.model.Task,
     now: java.time.Instant,
+    appLabel: String?,
+    soundLabel: String?,
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
     onOpen: () -> Unit,
@@ -346,6 +499,26 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                appLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "打开：$it",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                soundLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "铃声：$it",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) {
                     Text("看详情", color = colors.ink2, fontSize = 12.sp)
                 }

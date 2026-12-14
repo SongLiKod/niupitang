@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +89,12 @@ fun VoiceTaskScreen(
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val localView = LocalView.current
+    LaunchedEffect(state.phase) {
+        if (state.phase == VoicePhase.LISTENING) {
+            localView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
     val previewBringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(state.phase == VoicePhase.PREVIEW) {
         if (state.phase == VoicePhase.PREVIEW) {
@@ -164,6 +172,7 @@ fun VoiceTaskScreen(
     val wakeLaunch = remember(viewModel) { viewModel.consumeWakeLaunch() }
     LaunchedEffect(wakeLaunch) {
         val launch = wakeLaunch ?: return@LaunchedEffect
+        viewModel.startConversation()
         if (launch.text.isNotBlank()) {
             viewModel.onExternalSpeechResult(launch.text)
         } else {
@@ -227,7 +236,11 @@ fun VoiceTaskScreen(
         viewModel.effects.collect { effect ->
             when (effect) {
                 is VoiceEffect.Saved -> {
-                    Toast.makeText(context, "已创建：${effect.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        effect.message ?: "已创建：${effect.title}",
+                        if (effect.message != null) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
+                    ).show()
                     onSaved()
                 }
                 VoiceEffect.OpenEditor -> onOpenEditor()
@@ -261,6 +274,7 @@ fun VoiceTaskScreen(
                     onOpenSettings = openAppSettings,
                     onSystemSpeech = startSystemSpeech,
                     onOpenSpeechServiceSettings = openSpeechServiceSettings,
+                    onExitConversation = viewModel::cancelConversation,
                 )
 
                 state.draft?.let { draft ->
@@ -274,6 +288,8 @@ fun VoiceTaskScreen(
                             viewModel.reset()
                             if (state.recognizerAvailable) requestMic()
                         },
+                        onVoiceConfirm = viewModel::requestVoiceConfirmation,
+                        onExitConversation = viewModel::cancelConversation,
                         modifier = Modifier.bringIntoViewRequester(previewBringIntoView),
                     )
                 }
@@ -308,12 +324,14 @@ private fun ListenCard(
     onOpenSettings: () -> Unit,
     onSystemSpeech: () -> Unit,
     onOpenSpeechServiceSettings: () -> Unit,
+    onExitConversation: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
     val listening = state.phase == VoicePhase.LISTENING
     val micEnabled = state.recognizerAvailable &&
         state.phase != VoicePhase.PROCESSING &&
-        state.phase != VoicePhase.SAVING
+        state.phase != VoicePhase.SAVING &&
+        state.phase != VoicePhase.SAVED
     val breath by rememberSugarBreath(active = listening, durationMillis = 1100, label = "voice_mic")
     val scale by animateFloatAsState(if (listening) 1.08f else 1f, label = "voice_mic_scale")
 
@@ -486,9 +504,27 @@ private fun ListenCard(
             Spacer(Modifier.height(4.dp))
         }
 
+        if (state.conversation) {
+            TextButton(
+                onClick = onExitConversation,
+                enabled = state.phase != VoicePhase.SAVING && state.phase != VoicePhase.SAVED,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text("退出语音", color = colors.ink2, fontSize = 12.sp)
+            }
+        }
+
         Text(
             text = if (listening) {
-                "也可以点麦克风提前结束"
+                if (state.awaitingConfirmation) {
+                    if (state.countdownSeconds > 0) {
+                        "说「确定」设置，或者说「重新说」· ${state.countdownSeconds} 秒后我再问"
+                    } else {
+                        "说「确定」设置，或者说「重新说」"
+                    }
+                } else {
+                    "也可以点麦克风提前结束"
+                }
             } else {
                 when {
                     state.recognizerAvailable && micGranted ->
@@ -541,6 +577,8 @@ private fun PreviewCard(
     onConfirm: () -> Unit,
     onEdit: () -> Unit,
     onRetry: () -> Unit,
+    onVoiceConfirm: () -> Unit,
+    onExitConversation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSugarColors.current
@@ -582,6 +620,29 @@ private fun PreviewCard(
             Spacer(Modifier.height(8.dp))
             Text(message, color = colors.alert, fontSize = 12.sp, lineHeight = 18.sp)
         }
+        if (state.conversation) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                if (state.awaitingConfirmation) {
+                    if (state.countdownSeconds > 0) {
+                        "正在听确认：说「确定」设置，或者说「重新说」· ${state.countdownSeconds} 秒后我再问"
+                    } else {
+                        "正在听确认：说「确定」设置，或者说「重新说」"
+                    }
+                } else {
+                    "语音确认：说「确定」设置，或者说「重新说」"
+                },
+                color = colors.caramel,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        if (state.phase == VoicePhase.SAVED) {
+            state.assistantPrompt?.let { prompt ->
+                Spacer(Modifier.height(8.dp))
+                Text(prompt, color = colors.caramel, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
         Spacer(Modifier.height(14.dp))
         SugarPrimaryButton(
             text = if (state.phase == VoicePhase.SAVING) "正在黏上去…" else "确认创建",
@@ -590,6 +651,17 @@ private fun PreviewCard(
             icon = SugarIcons.Check,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (state.conversation) {
+            Spacer(Modifier.height(8.dp))
+            SugarOutlineButton(
+                text = if (state.awaitingConfirmation) "正在听确认…" else "语音确认",
+                onClick = onVoiceConfirm,
+                enabled = state.phase != VoicePhase.SAVING &&
+                    state.phase != VoicePhase.SAVED &&
+                    !state.awaitingConfirmation,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(8.dp))
         SugarOutlineButton(
             text = "去完整编辑",
@@ -603,6 +675,15 @@ private fun PreviewCard(
             modifier = Modifier.align(Alignment.CenterHorizontally),
         ) {
             Text("重新说", color = colors.ink2, fontSize = 12.sp)
+        }
+        if (state.conversation) {
+            TextButton(
+                onClick = onExitConversation,
+                enabled = state.phase != VoicePhase.SAVING && state.phase != VoicePhase.SAVED,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text("退出语音", color = colors.ink2, fontSize = 12.sp)
+            }
         }
     }
 }
@@ -684,7 +765,7 @@ private fun findSpeechServicePackage(context: android.content.Context): String? 
 }
 
 private fun statusTitle(state: VoiceUiState): String = when (state.phase) {
-    VoicePhase.LISTENING -> "正在听…"
+    VoicePhase.LISTENING -> if (state.awaitingConfirmation) "正在听确认…" else "正在听…"
     VoicePhase.PROCESSING -> "正在理清糖丝…"
     VoicePhase.PREVIEW -> "听懂了，检查一下"
     VoicePhase.SAVING -> "正在黏上去…"
@@ -693,9 +774,21 @@ private fun statusTitle(state: VoiceUiState): String = when (state.phase) {
 }
 
 private fun statusSubtitle(state: VoiceUiState, micGranted: Boolean): String = when (state.phase) {
-    VoicePhase.LISTENING -> "我在听，说完会自动结束"
+    VoicePhase.LISTENING ->
+        if (state.awaitingConfirmation) {
+            if (state.countdownSeconds > 0) {
+                "说「确定」或「重新说」· ${state.countdownSeconds} 秒后我再问一次"
+            } else {
+                "说「确定」设置，或者说「重新说」"
+            }
+        } else if (state.countdownSeconds > 0) {
+            "我在听 · ${state.countdownSeconds} 秒内没有声音会结束"
+        } else {
+            "我在听，说完会自动结束"
+        }
     VoicePhase.PROCESSING -> "马上就好"
-    VoicePhase.PREVIEW -> "时间、重复和标题都可以再改"
+    VoicePhase.PREVIEW ->
+        if (state.conversation) "说「确定」设置，或者点下面的语音确认" else "时间、重复和标题都可以再改"
     VoicePhase.SAVING -> "马上就好"
     VoicePhase.SAVED -> "到点它会自己找上门"
     VoicePhase.IDLE -> when {

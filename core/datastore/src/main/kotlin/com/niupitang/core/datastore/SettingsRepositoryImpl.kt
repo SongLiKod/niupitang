@@ -58,6 +58,8 @@ class SettingsRepositoryImpl @Inject constructor(
         val appLinkUrl = stringPreferencesKey("app_link_url")
         val voiceWake = booleanPreferencesKey("voice_wake")
         val voiceWakePhrase = stringPreferencesKey("voice_wake_phrase")
+        val voiceInputWait = intPreferencesKey("voice_input_wait_seconds")
+        val voiceConfirmWait = intPreferencesKey("voice_confirm_wait_seconds")
     }
 
     override val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -95,6 +97,8 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.appLinkUrl] = next.appLinkConfigUrl ?: ""
             prefs[Keys.voiceWake] = next.voiceWakeEnabled
             prefs[Keys.voiceWakePhrase] = next.voiceWakePhrase
+            prefs[Keys.voiceInputWait] = next.voiceInputWaitSeconds
+            prefs[Keys.voiceConfirmWait] = next.voiceConfirmWaitSeconds
         }
     }
 
@@ -133,6 +137,10 @@ class SettingsRepositoryImpl @Inject constructor(
                 ?.takeIf { it != VoiceWakeContract.LEGACY_DEFAULT_WAKE_PHRASE }
                 ?.takeIf(VoiceWakePhrase::isValidPhrase)
                 ?: defaults.voiceWakePhrase,
+            voiceInputWaitSeconds = (this[Keys.voiceInputWait] ?: defaults.voiceInputWaitSeconds)
+                .coerceIn(5, 60),
+            voiceConfirmWaitSeconds = (this[Keys.voiceConfirmWait] ?: defaults.voiceConfirmWaitSeconds)
+                .coerceIn(5, 60),
         )
     }
 }

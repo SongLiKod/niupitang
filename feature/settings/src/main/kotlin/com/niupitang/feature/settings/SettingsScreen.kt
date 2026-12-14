@@ -149,6 +149,7 @@ fun SettingsScreen(
     var confirmVoiceWake by remember { mutableStateOf(false) }
     var wakePhraseDialogOpen by remember { mutableStateOf(false) }
     var wakePhraseDraft by remember { mutableStateOf("") }
+    var voiceWaitDialogTarget by remember { mutableStateOf<Int?>(null) }
     var permissionTick by remember { mutableStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -363,9 +364,26 @@ fun SettingsScreen(
                     )
                 }
                 item {
+                    SugarSettingRow(
+                        title = "语音输入等待",
+                        subtitle = "${settings.voiceInputWaitSeconds} 秒 · 没开口才结束",
+                        icon = SugarIcons.Clock,
+                        onClick = { voiceWaitDialogTarget = 0 },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "确认重问间隔",
+                        subtitle = "${settings.voiceConfirmWaitSeconds} 秒 · 没确认时重复问",
+                        icon = SugarIcons.Mic,
+                        onClick = { voiceWaitDialogTarget = 1 },
+                    )
+                }
+                item {
                     Text(
-                        "唤醒后牛皮糖会先回应「我在」，再打开语音页。唤醒词只在离开 App 后监听，" +
-                            "回到 App 自动暂停；建议用两个词叠起来（例如「${VoiceWakeContract.DEFAULT_WAKE_PHRASE}」）" +
+                        "唤醒后牛皮糖会先回应「我在」，再打开语音页。默认等你 ${settings.voiceInputWaitSeconds} 秒开口；" +
+                            "确认没听到会每 ${settings.voiceConfirmWaitSeconds} 秒重复问一次，直到你回答或退出。" +
+                            "唤醒词只在离开 App 后监听，回到 App 自动暂停；建议用两个词叠起来（例如「${VoiceWakeContract.DEFAULT_WAKE_PHRASE}」）" +
                             "减少误唤醒。麦克风、通知和系统语音识别缺一不可。持续监听会增加耗电，" +
                             "部分机型的系统识别可能有提示音；系统语音服务可能联网，牛皮糖不保存音频。",
                         color = colors.ink2,
@@ -437,7 +455,7 @@ fun SettingsScreen(
                     SugarSettingRow(
                         title = "完成播报",
                         subtitle = if (settings.completionSoundEnabled) {
-                            "完成时播报「完成啦，糖化了」"
+                            "完成时播报「任务已完成：任务名」"
                         } else {
                             "已关闭；完成时不出声"
                         },
@@ -659,13 +677,41 @@ fun SettingsScreen(
             },
         )
     }
+    voiceWaitDialogTarget?.let { target ->
+        VoiceWaitDialog(
+            title = if (target == 0) "语音输入等待" else "确认重问间隔",
+            subtitle = if (target == 0) {
+                "唤醒后多久没开口就结束这次语音输入。"
+            } else {
+                "没听到确认或重新说时，隔多久再问一次。"
+            },
+            options = if (target == 0) listOf(5, 10, 15, 20, 30) else listOf(5, 10, 15, 20),
+            selected = if (target == 0) {
+                settings.voiceInputWaitSeconds
+            } else {
+                settings.voiceConfirmWaitSeconds
+            },
+            onSelect = { seconds ->
+                viewModel.update {
+                    if (target == 0) {
+                        it.copy(voiceInputWaitSeconds = seconds)
+                    } else {
+                        it.copy(voiceConfirmWaitSeconds = seconds)
+                    }
+                }
+                voiceWaitDialogTarget = null
+            },
+            onDismiss = { voiceWaitDialogTarget = null },
+        )
+    }
     if (soundPickerOpen) {
         SugarSoundPickerDialog(
             title = "提醒声音",
-            subtitle = "系统默认，或挑一条牛皮糖语音；播放时走闹钟音量。",
+            subtitle = "系统默认、系统铃声，或 17 条中性内置语音。",
             selectedKey = when {
                 settings.soundUri == null -> SoundSelection.SYSTEM_DEFAULT
-                SoundSelection.isBuiltIn(settings.soundUri) -> settings.soundUri
+                BuiltInReminderSounds.fromSelection(settings.soundUri) != null -> settings.soundUri
+                SoundSelection.isBuiltIn(settings.soundUri) -> SoundSelection.SYSTEM_DEFAULT
                 else -> SugarSoundPickerKeys.SYSTEM_PICKER
             },
             options = settingsSoundOptions(
@@ -698,7 +744,7 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { soundPickerOpen = false },
-            note = "内置语音随提醒循环播放；系统默认会跟随手机闹钟设置。",
+            note = "内置语音用系统 TTS 在本地生成；首次启动或还没生成好时，提醒会先用系统默认闹钟音。",
         )
     }
 }
@@ -728,7 +774,7 @@ private fun settingsSoundOptions(
                 key = SoundSelection.builtIn(sound.id),
                 title = sound.title,
                 subtitle = sound.line,
-                previewUri = BuiltInReminderSounds.uri(context, sound).toString(),
+                previewUri = BuiltInReminderSounds.uri(context, sound)?.toString(),
                 section = "牛皮糖语音",
             ),
         )
@@ -737,8 +783,9 @@ private fun settingsSoundOptions(
 
 private fun soundSubtitle(value: String?): String = when {
     value == null -> "系统默认闹钟音"
-    SoundSelection.isBuiltIn(value) ->
+    SoundSelection.isBuiltIn(value) && BuiltInReminderSounds.fromSelection(value) != null ->
         "牛皮糖语音 · ${BuiltInReminderSounds.fromSelection(value)?.title ?: "已选择"}"
+    SoundSelection.isBuiltIn(value) -> "内置语音 · 音频还没生成好，先用系统默认闹钟音"
     else -> "系统铃声 · 已自定义"
 }
 
@@ -958,6 +1005,40 @@ private fun sugarSwitchColors(checked: Color, uncheckedThumb: Color, uncheckedTr
         uncheckedThumbColor = uncheckedThumb,
         uncheckedTrackColor = uncheckedTrack,
     )
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceWaitDialog(
+    title: String,
+    subtitle: String,
+    options: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard {
+            Text(title, style = SugarText.topTitle, color = colors.ink)
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, color = colors.ink2, fontSize = 12.sp, lineHeight = 18.sp)
+            Spacer(Modifier.height(12.dp))
+            SugarChipFlow {
+                options.forEach { seconds ->
+                    SugarChip(
+                        text = "$seconds 秒",
+                        selected = selected == seconds,
+                        onClick = { onSelect(seconds) },
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("关闭", color = colors.ink2) }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

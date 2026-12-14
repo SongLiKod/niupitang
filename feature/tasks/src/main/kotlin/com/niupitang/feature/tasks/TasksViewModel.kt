@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import com.niupitang.domain.usecase.DeleteTaskUseCase
 import com.niupitang.domain.usecase.ToggleTaskEnabledUseCase
@@ -32,6 +33,7 @@ data class TasksUiState(
     val done: List<Task> = emptyList(),
     val paused: List<Task> = emptyList(),
     val now: Instant = Instant.now(),
+    val globalSoundUri: String? = null,
 ) {
     fun visible(): List<Task> = when (filter) {
         TaskFilter.ALL -> active + done + paused
@@ -42,12 +44,13 @@ data class TasksUiState(
 }
 
 sealed interface TasksEffect {
-    data class Message(val text: String) : TasksEffect
+    data class Failure(val text: String) : TasksEffect
 }
 
 @HiltViewModel
 class TasksViewModel @Inject constructor(
     taskRepository: TaskRepository,
+    settingsRepository: SettingsRepository,
     private val completeTask: CompleteTaskUseCase,
     private val toggleEnabled: ToggleTaskEnabledUseCase,
     private val deleteTask: DeleteTaskUseCase,
@@ -60,7 +63,8 @@ class TasksViewModel @Inject constructor(
         taskRepository.observeAll(),
         filter,
         ticker,
-    ) { tasks, selected, now ->
+        settingsRepository.settings,
+    ) { tasks, selected, now, settings ->
         val active = tasks.filter { it.enabled && it.state != TaskState.DONE && it.state != TaskState.ARCHIVED }
         val done = tasks.filter { it.state == TaskState.DONE || it.state == TaskState.ARCHIVED }
         val paused = tasks.filter {
@@ -72,6 +76,7 @@ class TasksViewModel @Inject constructor(
             done = done,
             paused = paused,
             now = now,
+            globalSoundUri = settings.soundUri,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TasksUiState())
 
@@ -81,31 +86,26 @@ class TasksViewModel @Inject constructor(
     fun setFilter(value: TaskFilter) { filter.value = value }
     fun complete(task: Task) = viewModelScope.launch {
         completeTask(task.id)
-        _effects.send(
-            TasksEffect.Message(
-                "已完成「${task.title}」本次提醒；一次性任务可在「已完成」里重新开启，重复任务会按规则进入下一次",
-            ),
-        )
     }
     fun toggle(task: Task) {
         viewModelScope.launch {
-            val message = when (toggleEnabled(task.id)) {
-                ToggleTaskResult.PAUSED ->
-                    "已暂停「${task.title}」；不会再提醒，可在「已暂停」里恢复"
-                ToggleTaskResult.RESUMED ->
-                    "已恢复「${task.title}」；会按规则继续提醒"
-                ToggleTaskResult.REOPENED ->
-                    "已重新开启「${task.title}」，等待下一次提醒"
+            when (toggleEnabled(task.id)) {
                 ToggleTaskResult.REOPEN_FAILED ->
-                    "「${task.title}」重新开启失败：截止日期已过或没有可用的下次时间，请编辑任务"
+                    _effects.send(
+                        TasksEffect.Failure(
+                            "「${task.title}」重新开启失败：截止日期已过或没有可用的下次时间，请编辑任务",
+                        ),
+                    )
                 ToggleTaskResult.NOT_FOUND ->
-                    "任务不存在，可能已被删除"
+                    _effects.send(TasksEffect.Failure("任务不存在，可能已被删除"))
+                ToggleTaskResult.PAUSED,
+                ToggleTaskResult.RESUMED,
+                ToggleTaskResult.REOPENED,
+                -> Unit
             }
-            _effects.send(TasksEffect.Message(message))
         }
     }
     fun delete(task: Task) = viewModelScope.launch {
         deleteTask(task.id)
-        _effects.send(TasksEffect.Message("已删除「${task.title}」"))
     }
 }

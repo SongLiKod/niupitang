@@ -10,6 +10,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import com.niupitang.domain.engine.SoundMode
+import com.niupitang.domain.model.SoundSelection
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -128,6 +129,11 @@ class RingtonePlayer @Inject constructor(
     private fun resolveSoundUri(soundUri: String?): Uri {
         BuiltInReminderSounds.fromSelection(soundUri)?.let { sound ->
             return BuiltInReminderSounds.uri(context, sound)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        }
+        // 内置语音还没生成好时回落到系统闹钟音；未知 builtin:* 也走这里，避免静音。
+        if (SoundSelection.isBuiltIn(soundUri) || soundUri == SoundSelection.SYSTEM_DEFAULT) {
+            return RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         }
         return soundUri
             ?.takeIf { it.isNotBlank() }
