@@ -55,7 +55,7 @@ fun SugarTaskCard(
         )
         Spacer(Modifier.width(10.dp))
         SugarCard(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).taskCardSharedBounds(task.id),
             animatedEdge = true,
             edgeTint = edgeTint,
             edgeShimmerOffset = (task.id % 8).toFloat() / 8f,
@@ -69,7 +69,9 @@ fun SugarTaskCard(
                             color = if (task.enabled) colors.ink else colors.ink2,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .taskTitleSharedElement(task.id),
                         )
                         Spacer(Modifier.width(8.dp))
                         StrengthBadge(task.strengthLevel, alertTint = task.state == TaskState.AWAITING_ACK)

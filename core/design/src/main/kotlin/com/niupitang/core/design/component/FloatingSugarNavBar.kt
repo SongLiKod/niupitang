@@ -3,9 +3,11 @@ package com.niupitang.core.design.component
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -64,8 +66,12 @@ fun FloatingSugarNavBar(
     )
     AnimatedVisibility(
         visible = !hidden,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+        ) { it / 6 } + fadeIn(tween(200, easing = FastOutSlowInEasing)),
+        exit = slideOutVertically(
+            animationSpec = tween(180, easing = FastOutSlowInEasing),
+        ) { it / 6 } + fadeOut(tween(160, easing = FastOutSlowInEasing)),
         modifier = modifier,
     ) {
         val alpha = if (Build.VERSION.SDK_INT < 31) 0.92f else 0.80f

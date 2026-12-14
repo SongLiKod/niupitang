@@ -52,6 +52,8 @@ import com.niupitang.core.design.component.SugarSettingRow
 import com.niupitang.core.design.component.SugarThread
 import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.component.StrengthBadge
+import com.niupitang.core.design.component.taskCardSharedBounds
+import com.niupitang.core.design.component.taskTitleSharedElement
 import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
@@ -79,6 +81,11 @@ fun TaskDetailScreen(
     var confirmSecond by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val task = state.task
+    val titleSharedModifier = if (task != null) {
+        Modifier.taskTitleSharedElement(task.id)
+    } else {
+        Modifier
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -101,6 +108,7 @@ fun TaskDetailScreen(
             SugarTopBar(
                 title = task?.title ?: "任务详情",
                 onBack = onBack,
+                titleModifier = titleSharedModifier,
                 actions = {
                     if (task != null) {
                         SugarIconButton(SugarIcons.Copy, "复制任务", viewModel::duplicate)
@@ -238,7 +246,10 @@ fun TaskDetailScreen(
 private fun DetailHero(task: Task, now: java.time.Instant) {
     val colors = LocalSugarColors.current
     SugarCard(
-        Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page),
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page)
+            .taskCardSharedBounds(task.id),
         contentPadding = PaddingValues(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
