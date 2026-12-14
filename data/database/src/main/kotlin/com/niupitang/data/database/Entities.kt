@@ -89,3 +89,20 @@ data class HolidayEntity(
     @ColumnInfo(name = "name") val name: String,
     @ColumnInfo(name = "type") val type: String,
 )
+
+@Entity(
+    tableName = "geo_reminder",
+    indices = [Index(value = ["preset_id"], name = "idx_geo_preset")],
+)
+data class GeoReminderEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0L,
+    @ColumnInfo(name = "title") val title: String,
+    @ColumnInfo(name = "note") val note: String? = null,
+    @ColumnInfo(name = "preset_id") val presetId: Long,
+    @ColumnInfo(name = "trigger_type") val triggerType: String = "ENTER",
+    @ColumnInfo(name = "radius_meters") val radiusMeters: Int = 200,
+    @ColumnInfo(name = "enabled") val enabled: Boolean = true,
+    @ColumnInfo(name = "last_triggered_at") val lastTriggeredAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)

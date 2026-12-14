@@ -5,7 +5,7 @@ import com.niupitang.domain.model.Task
 import java.time.Clock
 import java.time.Duration
 
-enum class Scene { NORMAL, CALLING, CAR_BT, OTHER_FULLSCREEN }
+enum class Scene { NORMAL, CALLING, CAR_BT, OTHER_FULLSCREEN, CALENDAR_MEETING }
 
 interface SceneDetector {
     suspend fun current(): Scene
@@ -34,6 +34,18 @@ class NagGate(
         return when (sceneDetector.current()) {
             Scene.CALLING, Scene.CAR_BT, Scene.OTHER_FULLSCREEN ->
                 GateResult.Delay(Duration.ofSeconds(60), plan)
+            // 会议中不打断：保留通知，但不出声、不弹全屏、不拉起目标 App、不在解锁时复现。
+            Scene.CALENDAR_MEETING ->
+                GateResult.Silent(
+                    plan.copy(
+                        channelId = CHANNEL_PRE,
+                        sound = SoundMode.NONE,
+                        bypassDnd = false,
+                        fullScreen = false,
+                        showOnUnlock = false,
+                        launchApp = false,
+                    ),
+                )
             Scene.NORMAL -> GateResult.Normal(plan)
         }
     }

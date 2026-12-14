@@ -60,6 +60,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val voiceWakePhrase = stringPreferencesKey("voice_wake_phrase")
         val voiceInputWait = intPreferencesKey("voice_input_wait_seconds")
         val voiceConfirmWait = intPreferencesKey("voice_confirm_wait_seconds")
+        val calendarLinked = booleanPreferencesKey("calendar_linked")
     }
 
     override val settings: Flow<AppSettings> = context.settingsDataStore.data
@@ -99,6 +100,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.voiceWakePhrase] = next.voiceWakePhrase
             prefs[Keys.voiceInputWait] = next.voiceInputWaitSeconds
             prefs[Keys.voiceConfirmWait] = next.voiceConfirmWaitSeconds
+            prefs[Keys.calendarLinked] = next.calendarLinkedEnabled
         }
     }
 
@@ -141,6 +143,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 .coerceIn(5, 60),
             voiceConfirmWaitSeconds = (this[Keys.voiceConfirmWait] ?: defaults.voiceConfirmWaitSeconds)
                 .coerceIn(5, 60),
+            calendarLinkedEnabled = this[Keys.calendarLinked] ?: defaults.calendarLinkedEnabled,
         )
     }
 }

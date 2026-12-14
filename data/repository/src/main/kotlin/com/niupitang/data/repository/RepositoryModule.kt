@@ -1,7 +1,9 @@
 package com.niupitang.data.repository
 
 import com.niupitang.domain.model.BackupRepository
+import com.niupitang.domain.model.CalendarRepository
 import com.niupitang.domain.model.CrashReportRepository
+import com.niupitang.domain.model.GeoReminderRepository
 import com.niupitang.domain.model.HolidayRepository
 import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.ReminderLogRepository
@@ -23,6 +25,12 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun bindHolidayRepository(impl: HolidayRepositoryImpl): HolidayRepository
+
+    @Binds @Singleton
+    abstract fun bindCalendarRepository(impl: CalendarRepositoryImpl): CalendarRepository
+
+    @Binds @Singleton
+    abstract fun bindGeoReminderRepository(impl: GeoReminderRepositoryImpl): GeoReminderRepository
 
     @Binds @Singleton
     abstract fun bindLocationPresetRepository(impl: LocationPresetRepositoryImpl): LocationPresetRepository

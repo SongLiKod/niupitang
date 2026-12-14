@@ -111,12 +111,15 @@ class TaskEditorViewModel @Inject constructor(
                         nextFireAt = null,
                     )
                 } else {
+                    val shared = QuickCaptureStore.consume()
                     val now = LocalTime.now()
                     // 默认顺延到下一分钟，避免保存时当前分钟已经过去，导致任务直接排到明天。
                     val target = now.plusMinutes(1).withSecond(0).withNano(0)
                     val startDate = if (target.isBefore(now)) LocalDate.now().plusDays(1) else LocalDate.now()
+                    val firstLine = shared?.lineSequence()?.firstOrNull()?.trim().orEmpty()
                     form.value = Task(
-                        title = "",
+                        title = firstLine.take(48),
+                        note = shared?.takeIf { it.isNotBlank() },
                         strengthLevel = settings.defaultStrength,
                         autoEscalate = settings.autoEscalateDefault,
                         repeatIntervalMinutes = settings.defaultRepeatIntervalMinutes,

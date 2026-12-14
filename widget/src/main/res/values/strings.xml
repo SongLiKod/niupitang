@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_name">牛皮糖 · 今日</string>
-    <string name="widget_open">打开</string>
-    <string name="widget_done">完成</string>
-    <string name="widget_kicker_default">牛皮糖</string>
+    <string name="widget_brand">牛皮糖</string>
     <string name="widget_empty_title">今天干净，糖没黏上任何事</string>
     <string name="widget_empty_meta">新建一件事，到点我会一直催</string>
+    <string name="widget_days_unit">天</string>
+    <string name="widget_hours_unit">小时</string>
+    <string name="widget_minutes_unit">分</string>
+    <string name="widget_seconds_unit">秒</string>
+    <string name="widget_countdown_suffix">后响铃</string>
+    <string name="widget_now">现在该做了</string>
     <string name="widget_time_placeholder">--:--</string>
 </resources>

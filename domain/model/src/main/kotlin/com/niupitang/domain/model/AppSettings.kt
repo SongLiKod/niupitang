@@ -46,4 +46,6 @@ data class AppSettings(
     val voiceInputWaitSeconds: Int = 10,
     /** 确认阶段没听到回答时，每隔多少秒重复询问。 */
     val voiceConfirmWaitSeconds: Int = 10,
+    /** 读取系统日历，会前 10 分钟建议提醒，会议中静默。 */
+    val calendarLinkedEnabled: Boolean = false,
 )

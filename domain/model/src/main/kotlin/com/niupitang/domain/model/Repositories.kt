@@ -51,6 +51,22 @@ interface HolidayRepository {
     suspend fun calendar(): com.niupitang.domain.model.HolidayData
 }
 
+/** 只读系统日历，用于“会前 10 分钟”建议和会议中静默。 */
+interface CalendarRepository {
+    suspend fun upcoming(limit: Int = 10, lookAhead: java.time.Duration = java.time.Duration.ofDays(7)): List<CalendarEvent>
+    suspend fun current(now: java.time.Instant): CalendarEvent?
+}
+
+data class CalendarEvent(
+    val id: Long,
+    val title: String,
+    val begin: java.time.Instant,
+    val end: java.time.Instant,
+    val allDay: Boolean = false,
+    val calendarName: String? = null,
+)
+
+
 interface AppLinkConfigRepository {
     suspend fun config(): AppLinkConfig
     suspend fun refresh(): Boolean

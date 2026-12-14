@@ -31,6 +31,7 @@ import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.feature.log.LogScreen
 import com.niupitang.feature.settings.AboutScreen
 import com.niupitang.feature.settings.AlarmStyleScreen
+import com.niupitang.feature.settings.GeoReminderScreen
 import com.niupitang.feature.settings.LabScreen
 import com.niupitang.feature.settings.PermissionsScreen
 import com.niupitang.feature.settings.SettingsScreen
@@ -54,6 +55,7 @@ private object Routes {
     const val LEVEL_INFO = "level-info"
     const val PERMISSIONS = "permissions"
     const val LAB = "lab"
+    const val GEO = "geo-reminders"
     const val ABOUT = "about"
     const val ALARM_STYLE = "alarm-style"
 
@@ -64,7 +66,11 @@ private object Routes {
 private val topLevelRoutes = listOf(Routes.TODAY, Routes.TASKS, Routes.LOG, Routes.SETTINGS)
 
 @Composable
-fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
+fun NiupitangApp(
+    modifier: Modifier = Modifier,
+    voiceWakeRequestId: Long = 0L,
+    quickCaptureRequestId: Long = 0L,
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -84,6 +90,14 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
         if (voiceWakeRequestId <= 0L) return@LaunchedEffect
         navController.navigate(Routes.VOICE) {
             popUpTo(Routes.VOICE) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
+    // 分享面板 / 快捷设置磁贴 / 小组件“新建”都进入新建任务页。
+    LaunchedEffect(quickCaptureRequestId) {
+        if (quickCaptureRequestId <= 0L) return@LaunchedEffect
+        navController.navigate(Routes.editor()) {
             launchSingleTop = true
         }
     }
@@ -140,6 +154,7 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                         onPermissions = { navController.navigate(Routes.PERMISSIONS) },
                         onLevelInfo = { navController.navigate(Routes.LEVEL_INFO) },
                         onLab = { navController.navigate(Routes.LAB) },
+                        onGeoReminders = { navController.navigate(Routes.GEO) },
                         onAbout = { navController.navigate(Routes.ABOUT) },
                         onAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
                     )
@@ -204,6 +219,9 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                 }
                 composable(Routes.LAB) {
                     LabScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.GEO) {
+                    GeoReminderScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.ABOUT) {
                     AboutScreen(

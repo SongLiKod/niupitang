@@ -2,9 +2,13 @@ package com.niupitang.feature.settings
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -67,6 +71,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AppVersion
+import com.niupitang.core.common.QuickCaptureContract
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.common.VoiceWakePhrase
@@ -112,6 +117,7 @@ fun SettingsScreen(
     onPermissions: () -> Unit,
     onLevelInfo: () -> Unit,
     onLab: () -> Unit,
+    onGeoReminders: () -> Unit,
     onAbout: () -> Unit,
     onAlarmStyle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -164,6 +170,21 @@ fun SettingsScreen(
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
     }
+    val calendarGranted = remember(permissionTick, context) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+    val widgetRegistered = remember(context) {
+        runCatching {
+            AppWidgetManager.getInstance(context).getInstalledProviders()
+                .any {
+                    it.provider == ComponentName(
+                        context.packageName,
+                        "com.niupitang.widget.TodayWidgetProvider",
+                    )
+                }
+        }.getOrDefault(false)
+    }
     val notificationsEnabled = remember(permissionTick, context) {
         VoiceWakeService.notificationsEnabled(context)
     }
@@ -207,6 +228,20 @@ fun SettingsScreen(
                 else -> "系统语音识别不可用，语音唤醒没有开启"
             }
             Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionTick++
+        val grantedNow = granted || ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CALENDAR,
+        ) == PackageManager.PERMISSION_GRANTED
+        viewModel.update { it.copy(calendarLinkedEnabled = grantedNow) }
+        if (!grantedNow) {
+            Toast.makeText(context, "没有日历权限，日历联动没有开启", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -386,6 +421,112 @@ fun SettingsScreen(
                             "唤醒词只在离开 App 后监听，回到 App 自动暂停；建议用两个词叠起来（例如「${VoiceWakeContract.DEFAULT_WAKE_PHRASE}」）" +
                             "减少误唤醒。麦克风、通知和系统语音识别缺一不可。持续监听会增加耗电，" +
                             "部分机型的系统识别可能有提示音；系统语音服务可能联网，牛皮糖不保存音频。",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
+                    )
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("智能联动") }
+                item {
+                    SugarSettingRow(
+                        title = "日历联动",
+                        subtitle = when {
+                            !settings.calendarLinkedEnabled -> "读取系统日历，会前 10 分钟建议提醒；默认关闭"
+                            !calendarGranted -> "已开启，但缺少日历权限；点开关重新授权"
+                            else -> "已开启 · 会前 10 分钟建议提醒；会议中静默"
+                        },
+                        icon = SugarIcons.Clock,
+                        trailing = {
+                            Switch(
+                                checked = settings.calendarLinkedEnabled,
+                                onCheckedChange = { checked ->
+                                    if (!checked) {
+                                        viewModel.update { it.copy(calendarLinkedEnabled = false) }
+                                    } else {
+                                        val grantedNow = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.READ_CALENDAR,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (grantedNow) {
+                                            viewModel.update { it.copy(calendarLinkedEnabled = true) }
+                                        } else {
+                                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                                        }
+                                    }
+                                },
+                                colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
+                            )
+                        },
+                    )
+                }
+                if (settings.calendarLinkedEnabled) {
+                    item {
+                        Text(
+                            "只读取事件标题和起止时间，用于生成会前提醒和会议中静默；" +
+                                "建议不会自动创建，需要你点确认。随时可关闭。",
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
+                        )
+                    }
+                }
+                item {
+                    SugarSettingRow(
+                        title = "位置提醒",
+                        subtitle = "到公司 / 到家 / 离开某地触发本地提醒",
+                        icon = SugarIcons.Location,
+                        onClick = onGeoReminders,
+                    )
+                }
+                item { DividerLine() }
+                item { SugarSectionTitle("快捷入口") }
+                item {
+                    SugarSettingRow(
+                        title = "添加快捷设置磁贴",
+                        subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            "一键把「牛皮糖」加到下拉快捷开关"
+                        } else {
+                            "Android 13 以下请手动编辑快捷开关"
+                        },
+                        icon = SugarIcons.Add,
+                        onClick = { requestQuickTile(context) },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "添加桌面小组件",
+                        subtitle = if (widgetRegistered) {
+                            "系统已识别「牛皮糖 · 今日」· 点此请求添加"
+                        } else {
+                            "系统暂未识别小组件 · 请覆盖安装或重启手机"
+                        },
+                        icon = SugarIcons.Today,
+                        onClick = { requestPinWidget(context) },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "测试分享入口",
+                        subtitle = "打开系统分享面板，选择「牛皮糖」试一次",
+                        icon = SugarIcons.Edit,
+                        onClick = { testShare(context) },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "直接打开快捷新建页",
+                        subtitle = "先确认新建任务页本身可以打开",
+                        icon = SugarIcons.Edit,
+                        onClick = { openQuickCapture(context) },
+                    )
+                }
+                item {
+                    Text(
+                        "分享面板不在 App 内：请在浏览器或备忘录里选中文字/链接，点系统分享，再选「牛皮糖」。" +
+                            "快捷磁贴和桌面小组件也都在系统桌面/通知栏里，添加后才会出现。",
                         color = colors.ink2,
                         fontSize = 11.sp,
                         lineHeight = 17.sp,
@@ -968,6 +1109,87 @@ private fun Swatch(label: String, color: Color) {
 }
 
 private fun argbHex(value: Long): String = "#%08X".format(value)
+
+private fun requestQuickTile(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        Toast.makeText(
+            context,
+            "当前系统不支持一键添加：下拉快捷设置 → 编辑 → 手动添加「牛皮糖」",
+            Toast.LENGTH_LONG,
+        ).show()
+        return
+    }
+    val statusBar = context.getSystemService(Context.STATUS_BAR_SERVICE) as? StatusBarManager
+    if (statusBar == null) {
+        Toast.makeText(context, "系统没有快捷设置服务，请手动添加", Toast.LENGTH_LONG).show()
+        return
+    }
+    val component = ComponentName(context.packageName, "com.niupitang.widget.SugarTileService")
+    val iconRes = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_menu_add
+    runCatching {
+        statusBar.requestAddTileService(
+            component,
+            "牛皮糖",
+            Icon.createWithResource(context, iconRes),
+            context.mainExecutor,
+        ) { result ->
+            val message = when (result) {
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "磁贴已添加"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "磁贴已经在快捷设置里"
+                StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "没有添加，请下拉快捷设置手动添加"
+                else -> "系统返回结果：$result"
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }.onFailure {
+        Toast.makeText(context, "无法请求添加磁贴，请手动编辑快捷设置", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun requestPinWidget(context: Context) {
+    val manager = AppWidgetManager.getInstance(context)
+    val component = ComponentName(context.packageName, "com.niupitang.widget.TodayWidgetProvider")
+    val installed = runCatching {
+        manager.getInstalledProviders().any { it.provider == component }
+    }.getOrDefault(false)
+    val requested = runCatching { manager.requestPinAppWidget(component, null, null) }
+        .getOrDefault(false)
+    val message = when {
+        requested -> "系统会弹出添加小组件确认"
+        !installed ->
+            "系统还没识别到「牛皮糖 · 今日」小组件。请覆盖安装最新 APK 后重启手机，再长按桌面 → 小组件 里查看。"
+        else ->
+            "当前桌面不支持一键添加，请长按桌面空白处 → 小组件 → 找到「牛皮糖 · 今日」拖出来。"
+    }
+    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+}
+
+private fun testShare(context: Context) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "这是牛皮糖快捷捕获测试：选我之后应该进入新建任务页")
+    }
+    runCatching {
+        context.startActivity(
+            Intent.createChooser(send, "选择「牛皮糖」测试快捷捕获")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.onFailure {
+        Toast.makeText(context, "系统没有可用的分享面板", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun openQuickCapture(context: Context) {
+    val intent = Intent().apply {
+        setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        putExtra(QuickCaptureContract.EXTRA_QUICK_CAPTURE, true)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+        .onFailure {
+            Toast.makeText(context, "打不开快捷新建页：${it.message}", Toast.LENGTH_LONG).show()
+        }
+}
 
 @Composable
 private fun DividerLine() {

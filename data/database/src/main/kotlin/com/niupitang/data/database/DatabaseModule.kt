@@ -20,4 +20,5 @@ object DatabaseModule {
     @Provides fun provideLogDao(db: NiupitangDatabase): ReminderLogDao = db.reminderLogDao()
     @Provides fun provideLocationDao(db: NiupitangDatabase): LocationPresetDao = db.locationPresetDao()
     @Provides fun provideHolidayDao(db: NiupitangDatabase): HolidayDao = db.holidayDao()
+    @Provides fun provideGeoReminderDao(db: NiupitangDatabase): GeoReminderDao = db.geoReminderDao()
 }

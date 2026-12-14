@@ -138,6 +138,7 @@ class ReminderService : Service() {
                 activeNotifications.remove(notificationFactory.notificationId(taskId))
                 jobs.remove(taskId)
                 syncForeground()
+                updateGroupSummary()
             }
         }
     }
@@ -151,6 +152,7 @@ class ReminderService : Service() {
         notificationFactory.cancelAll(taskId)
         activeNotifications.remove(notificationFactory.notificationId(taskId))
         syncForeground()
+        updateGroupSummary()
     }
 
     private suspend fun startTask(taskId: Long, initialAttempt: Int) {
@@ -171,6 +173,7 @@ class ReminderService : Service() {
         taskRepository.update(awaiting)
         activeTasks[taskId] = awaiting
         activeAttempts[taskId] = initialAttempt
+        updateGroupSummary()
         val plan = StrengthPolicy.presentation(awaiting, initialAttempt)
         val gate = nagGate.decide(awaiting, plan)
         when (gate) {
@@ -407,6 +410,7 @@ class ReminderService : Service() {
         activeNotifications.clear()
         ringtonePlayer.stopAll()
         activityLauncher.cancelAll()
+        notificationFactory.cancelReminderGroupSummary()
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -428,9 +432,16 @@ class ReminderService : Service() {
         activeNotifications.clear()
         ringtonePlayer.stopAll()
         activityLauncher.cancelAll()
+        notificationFactory.cancelReminderGroupSummary()
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun updateGroupSummary() {
+        runCatching {
+            notificationFactory.updateReminderGroupSummary(activeTasks.values.toList())
+        }
     }
 
     companion object {

@@ -8,6 +8,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -77,6 +78,8 @@ import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun TodayScreen(
@@ -89,6 +92,7 @@ fun TodayScreen(
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val calendarSuggestion by viewModel.calendarSuggestion.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     val context = LocalContext.current
@@ -99,6 +103,13 @@ fun TodayScreen(
         snapshotFlow {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold
         }.distinctUntilChanged().collect { navCollapsed.value = it }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                is TodayEffect.Message -> Toast.makeText(context, effect.text, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
     SugarPageBackground(modifier.fillMaxSize()) {
         LazyColumn(
@@ -136,6 +147,15 @@ fun TodayScreen(
             if (state.pending.isNotEmpty() || state.nextTask != null) {
                 item {
                     HeroCountdown(state, ambientMotionEnabled)
+                }
+            }
+            calendarSuggestion?.let { suggestion ->
+                item {
+                    CalendarSuggestionCard(
+                        suggestion = suggestion,
+                        onCreate = viewModel::createCalendarReminder,
+                        onDismiss = viewModel::dismissCalendarSuggestion,
+                    )
                 }
             }
             if (state.pending.isNotEmpty()) {
@@ -472,6 +492,46 @@ private fun HolidayStatusCard(status: HolidayStatus) {
             fontSize = 12.sp,
             lineHeight = 18.sp,
         )
+    }
+}
+
+@Composable
+private fun CalendarSuggestionCard(
+    suggestion: CalendarSuggestion,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    val time = suggestion.event.begin
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("M月d日 HH:mm"))
+    SugarCard(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+    ) {
+        Text("日历建议", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.caramel)
+        Spacer(Modifier.height(4.dp))
+        Text(suggestion.event.title, color = colors.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "$time 开始 · 会前 10 分钟提醒",
+            color = colors.ink2,
+            fontSize = 12.sp,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SugarPrimaryButton(
+                text = "创建会前提醒",
+                onClick = onCreate,
+                modifier = Modifier.weight(1f),
+                icon = SugarIcons.Clock,
+            )
+            SugarOutlineButton(
+                text = "忽略",
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
