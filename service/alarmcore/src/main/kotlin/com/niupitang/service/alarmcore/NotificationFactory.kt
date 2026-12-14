@@ -19,6 +19,7 @@ import com.niupitang.domain.engine.CHANNEL_ONGOING
 import com.niupitang.domain.engine.CHANNEL_PRE
 import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.GeoReminder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -80,8 +81,35 @@ class NotificationFactory @Inject constructor(
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
+        val geoReminder = NotificationChannel(
+            GEO_CHANNEL,
+            "位置提醒",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "到达或离开保存地点时提醒；只在本地判断位置"
+        }
+        val reminderGroup = NotificationChannel(
+            GROUP_CHANNEL,
+            "催办汇总",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "多条提醒同时催办时的汇总与批量处理；不额外发声"
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        }
         manager.createNotificationChannels(
-            listOf(ongoing, pre, digest, health, guard, voiceWake, voiceWakeAlert),
+            listOf(
+                ongoing,
+                pre,
+                digest,
+                health,
+                guard,
+                voiceWake,
+                voiceWakeAlert,
+                geoReminder,
+                reminderGroup,
+            ),
         )
         // 穿透勿扰渠道需要「勿扰访问权限」。权限拿到后再创建，避免渠道在
         // 无权限时以 bypassDnd=false 固化，之后无法调高。
@@ -150,6 +178,7 @@ class NotificationFactory @Inject constructor(
             .addAction(action(task.id, ReminderAction.SNOOZE, "稍后 ${task.snoozeMinutes} 分钟", 2))
             .addAction(action(task.id, ReminderAction.SKIP, "跳过今天", 3))
             .addAction(action(task.id, ReminderAction.GIVE_UP, "今天别再响", 4))
+            .setGroup(GROUP_REMINDERS)
         if (presentation.sound == SoundMode.VIBRATE) {
             builder.setVibrate(longArrayOf(0, 350, 220, 350))
         }
@@ -261,8 +290,7 @@ class NotificationFactory @Inject constructor(
     }
 
     /** L4 申请了穿透勿扰但用户还没授权：给一个可点击去授权的入口，不静默失败。 */
-    fun dndPermissionNotification(): Notification {
-        val settingsIntent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+    fun dndPermissionNotification(): Notification {        val settingsIntent = Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(
             context,
@@ -384,6 +412,100 @@ class NotificationFactory @Inject constructor(
         notify(VoiceWakeContract.ALERT_NOTIFICATION_ID, voiceWakeAlertNotification(command, phrase))
     }
 
+    /** 到达/离开保存地点时的本地通知。 */
+    fun geoReminderNotification(reminder: GeoReminder): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val content = PendingIntent.getActivity(
+            context,
+            geoNotificationId(reminder.id),
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val actionText = if (reminder.trigger.name == "ENTER") "已到达" else "已离开"
+        return NotificationCompat.Builder(context, GEO_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle(reminder.title)
+            .setContentText(reminder.note?.takeIf { it.isNotBlank() } ?: "${actionText}设定地点")
+            .setContentIntent(content)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .build()
+    }
+
+    fun geoNotificationId(id: Long): Int = 8200 + (id % 1000).toInt()
+
+    /** 多条提醒同时催办时的通知组汇总。 */
+    fun reminderGroupSummary(tasks: List<Task>): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val content = PendingIntent.getActivity(
+            context,
+            SUMMARY_NOTIFICATION_ID,
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val snooze = PendingIntent.getBroadcast(
+            context,
+            SUMMARY_NOTIFICATION_ID + 10,
+            Intent(context, BulkReminderActionReceiver::class.java).setAction(
+                BulkReminderActionReceiver.ACTION_SNOOZE_ALL,
+            ),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val complete = PendingIntent.getActivity(
+            context,
+            SUMMARY_NOTIFICATION_ID + 11,
+            Intent().setClassName(
+                context.packageName,
+                "com.niupitang.feature.alarm.BulkCompleteActivity",
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val lines = tasks.take(6).map { it.title }
+        val more = tasks.size - lines.size
+        val inbox = NotificationCompat.InboxStyle()
+            .setBigContentTitle("${tasks.size} 条提醒正在催")
+        lines.forEach { inbox.addLine(it) }
+        if (more > 0) inbox.addLine("还有 $more 条")
+        val text = lines.joinToString("、") + if (more > 0) " 等 ${tasks.size} 条" else ""
+        return NotificationCompat.Builder(context, GROUP_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("${tasks.size} 条提醒正在催")
+            .setContentText(text)
+            .setStyle(inbox)
+            .setContentIntent(content)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .setGroup(GROUP_REMINDERS)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .addAction(R.drawable.ic_notification_sugar, "全部稍后", snooze)
+            .addAction(R.drawable.ic_notification_sugar, "全部完成", complete)
+            .build()
+    }
+
+    fun updateReminderGroupSummary(tasks: List<Task>) {
+        if (tasks.size <= 1) {
+            cancel(SUMMARY_NOTIFICATION_ID)
+        } else {
+            notify(SUMMARY_NOTIFICATION_ID, reminderGroupSummary(tasks))
+        }
+    }
+
+    fun cancelReminderGroupSummary() {
+        cancel(SUMMARY_NOTIFICATION_ID)
+    }
+
     fun cancelVoiceWakeAlert() {
         cancel(VoiceWakeContract.ALERT_NOTIFICATION_ID)
     }
@@ -409,6 +531,10 @@ class NotificationFactory @Inject constructor(
     companion object {
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
+        const val GEO_CHANNEL = "geo_reminder"
+        const val GROUP_CHANNEL = "reminder_group"
+        const val GROUP_REMINDERS = "niupitang_reminders"
+        const val SUMMARY_NOTIFICATION_ID = 7199
         const val GUARD_NOTIFICATION_ID = 7002
         private const val REQUEST_DND_PERMISSION = 7003
     }

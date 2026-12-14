@@ -1,12 +1,15 @@
 package com.niupitang.data.repository
 
 import com.niupitang.data.database.LocationPresetEntity
+import com.niupitang.data.database.GeoReminderEntity
 import com.niupitang.data.database.ReminderLogEntity
 import com.niupitang.data.database.TaskEntity
 import com.niupitang.domain.model.HolidayType
 import com.niupitang.domain.model.HolidayEntry
 import com.niupitang.domain.model.IntervalUnit
 import com.niupitang.domain.model.HolidayPolicy
+import com.niupitang.domain.model.GeoReminder
+import com.niupitang.domain.model.GeoTrigger
 import com.niupitang.domain.model.LaunchResult
 import com.niupitang.domain.model.LocationPreset
 import com.niupitang.domain.model.ReminderAction
@@ -137,6 +140,32 @@ fun com.niupitang.data.database.HolidayEntity.toDomain(): HolidayEntry = Holiday
     date = date,
     name = name,
     type = enumOrDefault(type, HolidayType.HOLIDAY),
+)
+
+fun GeoReminderEntity.toDomain(): GeoReminder = GeoReminder(
+    id = id,
+    title = title,
+    note = note,
+    presetId = presetId,
+    trigger = enumOrDefault(triggerType, GeoTrigger.ENTER),
+    radiusMeters = radiusMeters,
+    enabled = enabled,
+    lastTriggeredAt = lastTriggeredAt?.let(Instant::ofEpochMilli),
+    createdAt = Instant.ofEpochMilli(createdAt),
+    updatedAt = Instant.ofEpochMilli(updatedAt),
+)
+
+fun GeoReminder.toEntity(): GeoReminderEntity = GeoReminderEntity(
+    id = id,
+    title = title,
+    note = note,
+    presetId = presetId,
+    triggerType = trigger.name,
+    radiusMeters = radiusMeters,
+    enabled = enabled,
+    lastTriggeredAt = lastTriggeredAt?.toEpochMilli(),
+    createdAt = createdAt.toEpochMilli(),
+    updatedAt = updatedAt.toEpochMilli(),
 )
 
 inline fun <reified T : Enum<T>> enumOrDefault(value: String, default: T): T =

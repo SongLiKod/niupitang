@@ -10,6 +10,7 @@ android {
 dependencies {
     implementation(project(":domain:model"))
     implementation(project(":core:common"))
+    implementation(project(":service:alarmcore"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 }

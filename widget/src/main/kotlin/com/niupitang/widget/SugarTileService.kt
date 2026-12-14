@@ -7,6 +7,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.niupitang.core.common.QuickCaptureContract
 import com.niupitang.domain.model.TaskState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ class SugarTileService : TileService() {
         super.onClick()
         val intent = Intent().apply {
             setClassName(packageName, "com.niupitang.app.MainActivity")
+            putExtra(QuickCaptureContract.EXTRA_QUICK_CAPTURE, true)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         runCatching {

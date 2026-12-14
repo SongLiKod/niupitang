@@ -5,23 +5,36 @@ import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.HolidayData
 import com.niupitang.domain.model.HolidayRepository
+import com.niupitang.domain.model.CalendarEvent
+import com.niupitang.domain.model.CalendarRepository
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.usecase.CalendarReminderUseCase
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import com.niupitang.domain.usecase.SnoozeTaskUseCase
+import com.niupitang.domain.usecase.ValidationResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -55,14 +68,27 @@ data class HolidayStatus(
     val ageDays: Long?,
 )
 
+/** 今日页的日历建议：只建议，不自动创建。 */
+data class CalendarSuggestion(
+    val event: CalendarEvent,
+    val remindAt: Instant,
+)
+
+sealed interface TodayEffect {
+    data class Message(val text: String) : TodayEffect
+}
+
 @HiltViewModel
 class TodayViewModel @Inject constructor(
     taskRepository: TaskRepository,
     logRepository: ReminderLogRepository,
     holidayRepository: HolidayRepository,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
+    private val calendarRepository: CalendarRepository,
+    private val calendarReminder: CalendarReminderUseCase,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
+    private val clock: Clock,
 ) : ViewModel() {
 
     private val ticker = flow {
@@ -147,6 +173,75 @@ class TodayViewModel @Inject constructor(
             globalSoundUri = settings.soundUri,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
+
+    private val _calendarSuggestion = MutableStateFlow<CalendarSuggestion?>(null)
+    val calendarSuggestion: StateFlow<CalendarSuggestion?> = _calendarSuggestion.asStateFlow()
+    private val dismissedCalendarEvents = mutableSetOf<Long>()
+
+    private val _effects = Channel<TodayEffect>(Channel.BUFFERED)
+    val effects: Flow<TodayEffect> = _effects.receiveAsFlow()
+    private var calendarCreating = false
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.settings
+                .map { it.calendarLinkedEnabled }
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    if (!enabled) {
+                        _calendarSuggestion.value = null
+                        return@collectLatest
+                    }
+                    while (true) {
+                        refreshCalendarSuggestion()
+                        delay(60_000L)
+                    }
+                }
+        }
+    }
+
+    private suspend fun refreshCalendarSuggestion() {
+        val now = Instant.now(clock)
+        // 只提前 24 小时显示建议；太远会让今日页被未来会议占满。
+        val event = runCatching {
+            calendarRepository.upcoming(8, Duration.ofHours(24))
+        }.getOrDefault(emptyList())
+            .firstOrNull {
+                !it.allDay &&
+                    it.id !in dismissedCalendarEvents &&
+                    it.begin.isAfter(now.plusSeconds(11 * 60L))
+            }
+        _calendarSuggestion.value = event?.let {
+            CalendarSuggestion(it, it.begin.minusSeconds(10 * 60L))
+        }
+    }
+
+    fun createCalendarReminder() {
+        val suggestion = _calendarSuggestion.value ?: return
+        if (calendarCreating) return
+        calendarCreating = true
+        viewModelScope.launch {
+            try {
+                when (val result = calendarReminder(suggestion.event)) {
+                    is ValidationResult.Valid -> {
+                        dismissedCalendarEvents += suggestion.event.id
+                        _calendarSuggestion.value = null
+                        _effects.send(TodayEffect.Message("已创建会前提醒：${suggestion.event.title}"))
+                    }
+                    is ValidationResult.Invalid -> {
+                        _effects.send(TodayEffect.Message(result.message))
+                    }
+                }
+            } finally {
+                calendarCreating = false
+            }
+        }
+    }
+
+    fun dismissCalendarSuggestion() {
+        _calendarSuggestion.value?.event?.id?.let(dismissedCalendarEvents::add)
+        _calendarSuggestion.value = null
+    }
 
     fun complete(task: Task) {
         viewModelScope.launch { completeTask(task.id) }

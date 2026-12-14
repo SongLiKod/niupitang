@@ -1,12 +1,16 @@
 package com.niupitang.app
 
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -25,12 +29,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.niupitang.core.design.component.FloatingSugarNavBar
+import com.niupitang.core.design.component.LocalNavAnimatedVisibilityScope
 import com.niupitang.core.design.component.LocalNavCollapsed
+import com.niupitang.core.design.component.LocalSharedTransitionScope
 import com.niupitang.core.design.component.NavItem
 import com.niupitang.core.design.icon.SugarIcons
 import com.niupitang.feature.log.LogScreen
 import com.niupitang.feature.settings.AboutScreen
 import com.niupitang.feature.settings.AlarmStyleScreen
+import com.niupitang.feature.settings.GeoReminderScreen
 import com.niupitang.feature.settings.LabScreen
 import com.niupitang.feature.settings.PermissionsScreen
 import com.niupitang.feature.settings.SettingsScreen
@@ -54,6 +61,7 @@ private object Routes {
     const val LEVEL_INFO = "level-info"
     const val PERMISSIONS = "permissions"
     const val LAB = "lab"
+    const val GEO = "geo-reminders"
     const val ABOUT = "about"
     const val ALARM_STYLE = "alarm-style"
 
@@ -62,9 +70,23 @@ private object Routes {
 }
 
 private val topLevelRoutes = listOf(Routes.TODAY, Routes.TASKS, Routes.LOG, Routes.SETTINGS)
+private val modalRoutes = setOf(Routes.VOICE, Routes.WIZARD)
+private val navEasing = FastOutSlowInEasing
+private const val TAB_MS = 200
+private const val PUSH_MS = 280
+private const val BACK_MS = 220
+private const val MODAL_MS = 280
 
+private fun isTopLevel(route: String?): Boolean = route != null && route in topLevelRoutes
+private fun isModal(route: String?): Boolean = route != null && route in modalRoutes
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
+fun NiupitangApp(
+    modifier: Modifier = Modifier,
+    voiceWakeRequestId: Long = 0L,
+    quickCaptureRequestId: Long = 0L,
+) {
     val navController = rememberNavController()
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
@@ -77,7 +99,6 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
         NavItem(SugarIcons.Log, "记录"),
         NavItem(SugarIcons.Settings, "设置"),
     )
-    val springSpec = spring<androidx.compose.ui.unit.IntOffset>(stiffness = 320f, dampingRatio = 0.9f)
 
     // 语音唤醒可能把 App 从后台拉起；每次请求都重建语音页，让 ViewModel 消费新文本。
     LaunchedEffect(voiceWakeRequestId) {
@@ -88,49 +109,101 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
         }
     }
 
-    CompositionLocalProvider(LocalNavCollapsed provides collapsed) {
-        Box(modifier.fillMaxSize()) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.TODAY,
-                enterTransition = {
-                    slideInHorizontally(springSpec) { it / 6 } + fadeIn() +
-                        scaleIn(initialScale = 0.98f)
-                },
-                exitTransition = {
-                    slideOutHorizontally(springSpec) { -it / 8 } + fadeOut() +
-                        scaleOut(targetScale = 0.99f)
-                },
-                popEnterTransition = {
-                    slideInHorizontally(springSpec) { -it / 6 } + fadeIn() +
-                        scaleIn(initialScale = 0.98f)
-                },
-                popExitTransition = {
-                    slideOutHorizontally(springSpec) { it / 8 } + fadeOut() +
-                        scaleOut(targetScale = 0.99f)
-                },
-            ) {
+    // 分享面板 / 快捷设置磁贴 / 小组件“新建”都进入新建任务页。
+    LaunchedEffect(quickCaptureRequestId) {
+        if (quickCaptureRequestId <= 0L) return@LaunchedEffect
+        navController.navigate(Routes.editor()) {
+            launchSingleTop = true
+        }
+    }
+
+    SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
+        val sharedTransition = this
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides sharedTransition,
+            LocalNavCollapsed provides collapsed,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.TODAY,
+                    enterTransition = {
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            isTopLevel(from) && isTopLevel(to) ->
+                                fadeIn(tween(TAB_MS, easing = navEasing))
+                            isModal(to) ->
+                                slideInVertically(tween(MODAL_MS, easing = navEasing)) { it / 8 } +
+                                    fadeIn(tween(MODAL_MS, easing = navEasing))
+                            else ->
+                                slideInHorizontally(tween(PUSH_MS, easing = navEasing)) { it / 4 } +
+                                    fadeIn(tween(PUSH_MS, easing = navEasing))
+                        }
+                    },
+                    exitTransition = {
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            isTopLevel(from) && isTopLevel(to) ->
+                                fadeOut(tween(TAB_MS, easing = navEasing))
+                            isModal(to) ->
+                                fadeOut(tween(BACK_MS, easing = navEasing))
+                            else ->
+                                slideOutHorizontally(tween(BACK_MS, easing = navEasing)) { -it / 12 } +
+                                    fadeOut(tween(BACK_MS, easing = navEasing))
+                        }
+                    },
+                    popEnterTransition = {
+                        val from = initialState.destination.route
+                        val to = targetState.destination.route
+                        when {
+                            isTopLevel(from) && isTopLevel(to) ->
+                                fadeIn(tween(TAB_MS, easing = navEasing))
+                            isModal(from) ->
+                                fadeIn(tween(BACK_MS, easing = navEasing))
+                            else ->
+                                slideInHorizontally(tween(BACK_MS, easing = navEasing)) { -it / 12 } +
+                                    fadeIn(tween(BACK_MS, easing = navEasing))
+                        }
+                    },
+                    popExitTransition = {
+                        val from = initialState.destination.route
+                        when {
+                            isModal(from) ->
+                                slideOutVertically(tween(BACK_MS, easing = navEasing)) { it / 8 } +
+                                    fadeOut(tween(BACK_MS, easing = navEasing))
+                            else ->
+                                slideOutHorizontally(tween(BACK_MS, easing = navEasing)) { it / 8 } +
+                                    fadeOut(tween(BACK_MS, easing = navEasing))
+                        }
+                    },
+                ) {
                 composable(Routes.TODAY) {
-                    TodayScreen(
-                        onCreateTask = { navController.navigate(Routes.editor()) },
-                        onVoiceCreate = { navController.navigate(Routes.VOICE) },
-                        onOpenTask = { navController.navigate(Routes.detail(it)) },
-                        onOpenLog = {
-                            navController.navigate(Routes.LOG) {
-                                popUpTo(Routes.TODAY) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
-                    )
+                    SharedDestination {
+                        TodayScreen(
+                            onCreateTask = { navController.navigate(Routes.editor()) },
+                            onVoiceCreate = { navController.navigate(Routes.VOICE) },
+                            onOpenTask = { navController.navigate(Routes.detail(it)) },
+                            onOpenLog = {
+                                navController.navigate(Routes.LOG) {
+                                    popUpTo(Routes.TODAY) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
+                        )
+                    }
                 }
                 composable(Routes.TASKS) {
-                    TasksScreen(
-                        onCreateTask = { navController.navigate(Routes.editor()) },
-                        onVoiceCreate = { navController.navigate(Routes.VOICE) },
-                        onOpenTask = { navController.navigate(Routes.detail(it)) },
-                    )
+                    SharedDestination {
+                        TasksScreen(
+                            onCreateTask = { navController.navigate(Routes.editor()) },
+                            onVoiceCreate = { navController.navigate(Routes.VOICE) },
+                            onOpenTask = { navController.navigate(Routes.detail(it)) },
+                        )
+                    }
                 }
                 composable(Routes.LOG) {
                     LogScreen()
@@ -140,6 +213,7 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                         onPermissions = { navController.navigate(Routes.PERMISSIONS) },
                         onLevelInfo = { navController.navigate(Routes.LEVEL_INFO) },
                         onLab = { navController.navigate(Routes.LAB) },
+                        onGeoReminders = { navController.navigate(Routes.GEO) },
                         onAbout = { navController.navigate(Routes.ABOUT) },
                         onAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
                     )
@@ -148,11 +222,13 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                     route = Routes.DETAIL,
                     arguments = listOf(navArgument("taskId") { type = NavType.LongType }),
                 ) {
-                    TaskDetailScreen(
-                        onBack = { navController.popBackStack() },
-                        onEdit = { navController.navigate(Routes.editor(it)) },
-                        onOpenTask = { navController.navigate(Routes.detail(it)) },
-                    )
+                    SharedDestination {
+                        TaskDetailScreen(
+                            onBack = { navController.popBackStack() },
+                            onEdit = { navController.navigate(Routes.editor(it)) },
+                            onOpenTask = { navController.navigate(Routes.detail(it)) },
+                        )
+                    }
                 }
                 composable(
                     route = Routes.EDITOR,
@@ -205,6 +281,9 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                 composable(Routes.LAB) {
                     LabScreen(onBack = { navController.popBackStack() })
                 }
+                composable(Routes.GEO) {
+                    GeoReminderScreen(onBack = { navController.popBackStack() })
+                }
                 composable(Routes.ABOUT) {
                     AboutScreen(
                         onBack = { navController.popBackStack() },
@@ -232,5 +311,15 @@ fun NiupitangApp(modifier: Modifier = Modifier, voiceWakeRequestId: Long = 0L) {
                 collapsed = collapsed.value,
             )
         }
+    }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun AnimatedContentScope.SharedDestination(content: @Composable () -> Unit) {
+    val visibility = this
+    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides visibility) {
+        content()
     }
 }

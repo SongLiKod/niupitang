@@ -61,6 +61,9 @@ fun PermissionsScreen(
     val microphoneLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { viewModel.refresh() }
+    val calendarLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { viewModel.refresh() }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
@@ -118,6 +121,10 @@ fun PermissionsScreen(
                                     )
                                     "battery" -> context.startActivity(batterySettings(context.packageName))
                                     "microphone" -> microphoneLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    "calendar" -> calendarLauncher.launch(Manifest.permission.READ_CALENDAR)
+                                    "background_location" -> context.startActivity(
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                    )
                                     "location" -> context.startActivity(
                                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
                                     )

@@ -61,6 +61,14 @@ class PermissionsViewModel @Inject constructor(
             PackageManager.PERMISSION_GRANTED
         val microphone = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+        val calendar = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+        val backgroundLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
         _statuses.value = listOf(
             PermissionStatus(
                 "notifications",
@@ -109,6 +117,18 @@ class PermissionsViewModel @Inject constructor(
                 "麦克风（语音加任务 / 语音唤醒）",
                 "语音加任务只在你点麦克风时录音；开启可选语音唤醒后，离开 App 会用系统语音服务听自定义唤醒词（默认「小唐小唐」）。",
                 if (microphone) PermissionState.OK else PermissionState.MISSING,
+            ),
+            PermissionStatus(
+                "calendar",
+                "日历（日历联动）",
+                "只读取事件标题和起止时间，用于会前 10 分钟建议和会议中静默；默认关闭。",
+                if (calendar) PermissionState.OK else PermissionState.MISSING,
+            ),
+            PermissionStatus(
+                "background_location",
+                "后台位置（位置提醒）",
+                "到公司/到家/离开某地触发提醒需要「始终允许」定位；只在保存地点附近判断，不上传位置。",
+                if (backgroundLocation) PermissionState.OK else PermissionState.MISSING,
             ),
             PermissionStatus(
                 "location",

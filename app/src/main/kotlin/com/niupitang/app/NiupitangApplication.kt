@@ -14,6 +14,8 @@ import com.niupitang.service.alarmcore.NotificationFactory
 import com.niupitang.service.alarmcore.RecoveryWorker
 import com.niupitang.service.alarmcore.ReminderGuardService
 import com.niupitang.service.alarmcore.UnlockReminderCoordinator
+import com.niupitang.service.location.GeoFenceManager
+import com.niupitang.widget.TodayWidgetProvider
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +42,7 @@ class NiupitangApplication : Application() {
     @Inject lateinit var crashReportRepository: CrashReportRepository
     @Inject lateinit var voicePrompt: VoicePrompt
     @Inject lateinit var builtInVoiceSynthesizer: BuiltInVoiceSynthesizer
+    @Inject lateinit var geoFenceManager: GeoFenceManager
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -59,6 +62,7 @@ class NiupitangApplication : Application() {
             runCatching { rescheduleAll() }
             runCatching { digestScheduler.scheduleNext(this@NiupitangApplication) }
             runCatching { RecoveryWorker.schedule(this@NiupitangApplication) }
+            runCatching { geoFenceManager.syncAll() }
         }
         // 崩溃日志只在本机留存；开关关闭时处理器直接透传，不写文件。
         scope.launch {
@@ -66,6 +70,16 @@ class NiupitangApplication : Application() {
                 .map { it.crashReportOptIn }
                 .distinctUntilChanged()
                 .collect { enabled -> crashReportRepository.setEnabled(enabled) }
+        }
+        // 新建/修改/完成/稍后任务后立刻刷新桌面小组件，不要等系统 30 分钟周期。
+        scope.launch {
+            taskRepository.observeAll()
+                .distinctUntilChanged()
+                .collect {
+                    runCatching {
+                        TodayWidgetProvider.updateAll(this@NiupitangApplication)
+                    }
+                }
         }
         // 守护开关是用户级设置：开启时尽量常驻，关闭时立即撤掉通知。
         // 进程若是由闹钟/广播在后台拉起，startForegroundService 可能被系统拒绝，

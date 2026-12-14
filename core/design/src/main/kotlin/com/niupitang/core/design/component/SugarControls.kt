@@ -212,6 +212,7 @@ fun SugarTextField(
 fun SugarTopBar(
     title: String,
     onBack: (() -> Unit)? = null,
+    titleModifier: Modifier = Modifier,
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
 ) {
     val colors = LocalSugarColors.current
@@ -239,7 +240,7 @@ fun SugarTopBar(
             color = colors.ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).then(titleModifier),
         )
         actions()
     }

@@ -16,10 +16,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.common.QuickCaptureContract
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.theme.CaramelPaper
 import com.niupitang.core.design.theme.SugarTheme
+import com.niupitang.feature.tasks.QuickCaptureStore
 import com.niupitang.feature.tasks.VoiceWakeLaunchStore
 import com.niupitang.service.alarmcore.ReminderGuardService
 import com.niupitang.service.alarmcore.VoiceWakeService
@@ -34,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val voiceWakeRequestId = MutableStateFlow(0L)
+    private val quickCaptureRequestId = MutableStateFlow(0L)
 
     override fun onResume() {
         super.onResume()
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleVoiceWakeIntent(intent)
+        handleQuickCaptureIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,9 +65,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleVoiceWakeIntent(intent)
+        handleQuickCaptureIntent(intent)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             val wakeRequestId by voiceWakeRequestId.collectAsStateWithLifecycle()
+            val quickRequestId by quickCaptureRequestId.collectAsStateWithLifecycle()
             LaunchedEffect(
                 state.ready,
                 state.settings.onboardingCompleted,
@@ -99,7 +105,10 @@ class MainActivity : ComponentActivity() {
                     )
                 } else {
                     ReminderPermissionGate(hasStrongTask = state.hasStrongTask)
-                    NiupitangApp(voiceWakeRequestId = wakeRequestId)
+                    NiupitangApp(
+                        voiceWakeRequestId = wakeRequestId,
+                        quickCaptureRequestId = quickRequestId,
+                    )
                 }
             }
         }
@@ -113,6 +122,24 @@ class MainActivity : ComponentActivity() {
         // 同一个 Intent 在配置变化时可能再次进来；处理完就清掉，避免重复打开语音页。
         intent.removeExtra(VoiceWakeContract.EXTRA_VOICE_WAKE)
         intent.removeExtra(VoiceWakeContract.EXTRA_VOICE_TEXT)
+    }
+
+    private fun handleQuickCaptureIntent(intent: android.content.Intent?) {
+        if (intent == null) return
+        val shared = if (intent.action == android.content.Intent.ACTION_SEND) {
+            intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString()
+        } else {
+            null
+        }
+        val quick = intent.getBooleanExtra(QuickCaptureContract.EXTRA_QUICK_CAPTURE, false)
+        if (!quick && shared.isNullOrBlank()) return
+        QuickCaptureStore.offer(shared.orEmpty())
+        quickCaptureRequestId.value += 1L
+        intent.removeExtra(QuickCaptureContract.EXTRA_QUICK_CAPTURE)
+        intent.removeExtra(android.content.Intent.EXTRA_TEXT)
+        if (intent.action == android.content.Intent.ACTION_SEND) {
+            intent.action = android.content.Intent.ACTION_MAIN
+        }
     }
 }
 

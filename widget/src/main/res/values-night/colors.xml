@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#FF1E1915</color>
+    <color name="widget_surface2">#FF2A231D</color>
+    <color name="widget_line">#FF332B24</color>
+    <color name="widget_ink">#FFF3EBDF</color>
+    <color name="widget_ink2">#FFA79889</color>
+    <color name="widget_caramel">#FFE0954C</color>
+    <color name="widget_caramel_deep">#FFF3B36E</color>
+    <color name="widget_malt">#FFC9944A</color>
+    <color name="widget_caramel_thread">#66E0954C</color>
+    <color name="widget_block_border">#33FFFFFF</color>
+    <color name="widget_on_caramel">#FF1E1915</color>
+    <color name="widget_transparent">#00000000</color>
+</resources>

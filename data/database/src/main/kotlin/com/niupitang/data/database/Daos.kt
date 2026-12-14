@@ -105,3 +105,24 @@ interface HolidayDao {
     @Query("SELECT COUNT(*) FROM holiday")
     suspend fun count(): Int
 }
+
+@Dao
+interface GeoReminderDao {
+    @Query("SELECT * FROM geo_reminder ORDER BY enabled DESC, updated_at DESC")
+    fun observeAll(): Flow<List<GeoReminderEntity>>
+
+    @Query("SELECT * FROM geo_reminder")
+    suspend fun getAll(): List<GeoReminderEntity>
+
+    @Query("SELECT * FROM geo_reminder WHERE id = :id")
+    suspend fun get(id: Long): GeoReminderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: GeoReminderEntity): Long
+
+    @Query("DELETE FROM geo_reminder WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE geo_reminder SET last_triggered_at = :at, updated_at = :at WHERE id = :id")
+    suspend fun markTriggered(id: Long, at: Long)
+}

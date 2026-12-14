@@ -8,8 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
-import com.niupitang.domain.model.ReminderScheduler
-import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -22,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,15 +32,31 @@ class TodayWidgetProvider : AppWidgetProvider() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
             try {
-                val entry = WidgetEntryPoint.resolve(context)
-                val state = WidgetState.of(entry.taskRepository(), Instant.now())
+                val state = WidgetState.of(
+                    WidgetEntryPoint.resolve(context).taskRepository(),
+                    Instant.now(),
+                )
                 appWidgetIds.forEach { id ->
                     runCatching { appWidgetManager.updateAppWidget(id, render(context, state)) }
+                }
+                if (state.hasTask && !state.due) {
+                    // 没有“天”时显示时/分/秒，需要秒级刷新；有“天”时时/分即可。
+                    WidgetUpdateScheduler.schedule(
+                        context,
+                        intervalMillis = if (state.days == 0L) 1_000L else 60_000L,
+                    )
+                } else {
+                    WidgetUpdateScheduler.cancel(context)
                 }
             } finally {
                 pending.finish()
             }
         }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetUpdateScheduler.cancel(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -59,17 +74,69 @@ class TodayWidgetProvider : AppWidgetProvider() {
             context.sendBroadcast(
                 Intent(context, TodayWidgetProvider::class.java)
                     .setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids),
             )
         }
 
         private fun render(context: Context, state: WidgetState): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.today_widget)
-            views.setTextViewText(R.id.widget_kicker, state.kicker)
             views.setTextViewText(R.id.widget_title, state.title)
             views.setTextViewText(R.id.widget_meta, state.meta)
             views.setTextViewText(R.id.widget_time, state.time)
+            views.setViewVisibility(
+                R.id.widget_time,
+                if (state.hasTask) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+            views.setViewVisibility(
+                R.id.widget_countdown_row,
+                if (state.hasTask) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+            if (state.hasTask) {
+                val blocksVisible = !state.due
+                views.setViewVisibility(
+                    R.id.widget_count_blocks,
+                    if (blocksVisible) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_countdown_suffix,
+                    if (blocksVisible) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_now,
+                    if (state.due) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_count_days_block,
+                    if (blocksVisible && state.days > 0) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_count_sep1,
+                    if (blocksVisible && state.days > 0) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_count_seconds_block,
+                    if (blocksVisible && state.days == 0L) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setViewVisibility(
+                    R.id.widget_count_sep3,
+                    if (blocksVisible && state.days == 0L) android.view.View.VISIBLE else android.view.View.GONE,
+                )
+                views.setTextViewText(R.id.widget_count_days_value, state.days.toString())
+                views.setTextViewText(
+                    R.id.widget_count_hours_value,
+                    state.hours.toString().padStart(2, '0'),
+                )
+                views.setTextViewText(
+                    R.id.widget_count_minutes_value,
+                    state.minutes.toString().padStart(2, '0'),
+                )
+                views.setTextViewText(
+                    R.id.widget_count_seconds_value,
+                    state.seconds.toString().padStart(2, '0'),
+                )
+            }
 
+            // 整张卡片可以点开 App；没有可见按钮。
             val open = Intent(context, MainActivityClass.find(context)).apply {
                 data = Uri.parse("niupitang://today")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -81,36 +148,22 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
-            views.setOnClickPendingIntent(R.id.widget_open, openPending)
-
-            val taskId = state.taskId
-            if (taskId != null) {
-                views.setViewVisibility(R.id.widget_done, android.view.View.VISIBLE)
-                val done = Intent(context, WidgetActionReceiver::class.java).apply {
-                    action = WidgetActionReceiver.ACTION_COMPLETE
-                    putExtra(WidgetActionReceiver.EXTRA_TASK_ID, taskId)
-                }
-                val donePending = PendingIntent.getBroadcast(
-                    context,
-                    2000 + (taskId % 1000).toInt(),
-                    done,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-                views.setOnClickPendingIntent(R.id.widget_done, donePending)
-            } else {
-                views.setViewVisibility(R.id.widget_done, android.view.View.GONE)
-            }
             return views
         }
     }
 }
 
+/** 桌面显示：品牌、任务、具体时间、规则，以及与今日页同款的倒计时糖块。 */
 data class WidgetState(
-    val taskId: Long? = null,
-    val kicker: String = "牛皮糖",
     val title: String = "今天干净，糖没黏上任何事",
     val meta: String = "新建一件事，到点我会一直催",
     val time: String = "--:--",
+    val hasTask: Boolean = false,
+    val due: Boolean = false,
+    val days: Long = 0L,
+    val hours: Int = 0,
+    val minutes: Int = 0,
+    val seconds: Int = 0,
 ) {
     companion object {
         fun of(repo: TaskRepository, now: Instant): WidgetState {
@@ -122,16 +175,35 @@ data class WidgetState(
                 .filter { it.second.isAfter(now) }
                 .minByOrNull { it.second }
                 ?.first
-            val task = pending ?: upcoming
-            if (task == null) return WidgetState()
+            val task = pending ?: upcoming ?: return WidgetState()
+
+            val target = task.nextFireAt
             val zone = ZoneId.systemDefault()
-            val time = task.nextFireAt?.atZone(zone)?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "--:--"
+            val time = if (pending != null) {
+                "现在"
+            } else {
+                target?.atZone(zone)?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "待定"
+            }
+            val remaining = target
+                ?.let { Duration.between(now, it).seconds.coerceAtLeast(0) }
+                ?: 0L
+            val days = remaining / 86_400L
+            val hours = ((remaining % 86_400L) / 3_600L).toInt()
+            val minutes = ((remaining % 3_600L) / 60L).toInt()
+            val seconds = (remaining % 60L).toInt()
+            val due = pending != null || target == null || remaining <= 0L
+            val rule = task.ruleSummary().takeIf { it.isNotBlank() } ?: "定时提醒"
+
             return WidgetState(
-                taskId = task.id,
-                kicker = if (pending != null) "正在催办" else "下一次",
                 title = task.title,
-                meta = task.ruleSummary(),
-                time = if (pending != null) "现在" else time,
+                meta = rule,
+                time = time,
+                hasTask = true,
+                due = due,
+                days = days,
+                hours = hours,
+                minutes = minutes,
+                seconds = seconds,
             )
         }
     }
@@ -146,8 +218,6 @@ private fun TaskRepository.getEnabledSyncSafe(): List<Task> = runCatching {
 interface WidgetEntryPoint {
     fun taskRepository(): TaskRepository
     fun completeTask(): CompleteTaskUseCase
-    fun settingsRepository(): SettingsRepository
-    fun reminderScheduler(): ReminderScheduler
 
     companion object {
         fun resolve(context: Context): WidgetEntryPoint =
