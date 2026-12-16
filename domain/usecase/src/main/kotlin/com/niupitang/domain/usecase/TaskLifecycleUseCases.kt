@@ -11,6 +11,7 @@ import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -230,7 +231,9 @@ class RescheduleAllUseCase @Inject constructor(
             // 后台守护每 15 分钟会调用本用例，不能把 snooze 时间重算成下一次常规触发。
             val snoozePending = task.state == TaskState.SNOOZED &&
                 oldNext != null && oldNext.isAfter(now)
+            val onLeaveToday = coordinator.isOnLeave(task, now.atZone(ZoneId.systemDefault()).toLocalDate())
             val updated = when {
+                onLeaveToday -> task.copy(nextFireAt = coordinator.computeNext(task, now), updatedAt = now)
                 shouldFireNow || missed -> task.copy(nextFireAt = now, updatedAt = now)
                 snoozePending -> task.copy(nextFireAt = oldNext, updatedAt = now)
                 else -> task.copy(nextFireAt = coordinator.computeNext(task, now), updatedAt = now)

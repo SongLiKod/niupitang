@@ -430,6 +430,24 @@ object SugarIcons {
         }
     }
 
+    /** 请假管理：日历里带暂停标记，避免和深色主题的月亮图标混淆。 */
+    val Leave: ImageVector = icon("sugar_leave") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(5f, 6f); lineTo(19f, 6f); lineTo(19f, 20f); lineTo(5f, 20f); close()
+            moveTo(8f, 3f); lineTo(8f, 7f)
+            moveTo(16f, 3f); lineTo(16f, 7f)
+            moveTo(5f, 10.5f); lineTo(19f, 10.5f)
+            moveTo(10f, 13.5f); lineTo(10f, 17f)
+            moveTo(14f, 13.5f); lineTo(14f, 17f)
+        }
+    }
+
     val More: ImageVector = icon("sugar_more") {
         path(
             stroke = stroke(),

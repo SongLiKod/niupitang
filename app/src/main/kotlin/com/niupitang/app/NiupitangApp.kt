@@ -42,6 +42,8 @@ import com.niupitang.feature.settings.LabScreen
 import com.niupitang.feature.settings.PermissionsScreen
 import com.niupitang.feature.settings.SettingsScreen
 import com.niupitang.feature.tasks.LevelInfoScreen
+import com.niupitang.feature.tasks.LeaveEditorScreen
+import com.niupitang.feature.tasks.LeaveManagementScreen
 import com.niupitang.feature.tasks.LevelWizardScreen
 import com.niupitang.feature.tasks.TaskDetailScreen
 import com.niupitang.feature.tasks.TaskEditorScreen
@@ -64,9 +66,12 @@ private object Routes {
     const val GEO = "geo-reminders"
     const val ABOUT = "about"
     const val ALARM_STYLE = "alarm-style"
+    const val LEAVES = "leaves"
+    const val LEAVE_EDITOR = "leave-editor?leaveId={leaveId}"
 
     fun detail(id: Long) = "task/$id"
     fun editor(id: Long? = null) = if (id == null || id <= 0L) "editor?taskId=-1" else "editor?taskId=$id"
+    fun leaveEditor(id: Long? = null) = if (id == null || id <= 0L) "leave-editor?leaveId=0" else "leave-editor?leaveId=$id"
 }
 
 private val topLevelRoutes = listOf(Routes.TODAY, Routes.TASKS, Routes.LOG, Routes.SETTINGS)
@@ -201,6 +206,7 @@ fun NiupitangApp(
                         TasksScreen(
                             onCreateTask = { navController.navigate(Routes.editor()) },
                             onVoiceCreate = { navController.navigate(Routes.VOICE) },
+                            onOpenLeaves = { navController.navigate(Routes.LEAVES) },
                             onOpenTask = { navController.navigate(Routes.detail(it)) },
                         )
                     }
@@ -216,6 +222,7 @@ fun NiupitangApp(
                         onGeoReminders = { navController.navigate(Routes.GEO) },
                         onAbout = { navController.navigate(Routes.ABOUT) },
                         onAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
+                        onLeaves = { navController.navigate(Routes.LEAVES) },
                     )
                 }
                 composable(
@@ -292,6 +299,27 @@ fun NiupitangApp(
                 }
                 composable(Routes.ALARM_STYLE) {
                     AlarmStyleScreen(onBack = { navController.popBackStack() })
+                }
+                composable(Routes.LEAVES) {
+                    LeaveManagementScreen(
+                        onBack = { navController.popBackStack() },
+                        onCreate = { navController.navigate(Routes.leaveEditor()) },
+                        onEdit = { navController.navigate(Routes.leaveEditor(it)) },
+                    )
+                }
+                composable(
+                    route = Routes.LEAVE_EDITOR,
+                    arguments = listOf(
+                        navArgument("leaveId") {
+                            type = NavType.LongType
+                            defaultValue = 0L
+                        },
+                    ),
+                ) {
+                    LeaveEditorScreen(
+                        onBack = { navController.popBackStack() },
+                        onDone = { navController.popBackStack() },
+                    )
                 }
             }
             FloatingSugarNavBar(

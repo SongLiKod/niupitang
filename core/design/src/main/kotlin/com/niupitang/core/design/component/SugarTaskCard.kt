@@ -24,6 +24,10 @@ import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+private fun leaveDate(date: LocalDate): String = "${date.monthValue}月${date.dayOfMonth}日"
 
 @Composable
 fun SugarTaskCard(
@@ -33,6 +37,7 @@ fun SugarTaskCard(
     modifier: Modifier = Modifier,
     appLabel: String? = null,
     soundLabel: String? = null,
+    leaveRange: ClosedRange<LocalDate>? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
@@ -84,6 +89,24 @@ fun SugarTaskCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+                    val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
+                    if (leave != null) {
+                        Spacer(Modifier.height(3.dp))
+                        val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                        val rangeText = if (leave.start == leave.endInclusive) {
+                            leaveDate(leave.start)
+                        } else {
+                            "${leaveDate(leave.start)}–${leaveDate(leave.endInclusive)}"
+                        }
+                        Text(
+                            "$prefix · $rangeText · 期间不响铃",
+                            color = colors.caramel,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val next = task.nextFireAt
                     if (next != null && task.enabled) {
                         Spacer(Modifier.height(3.dp))

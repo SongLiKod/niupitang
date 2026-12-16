@@ -209,13 +209,38 @@ class NotificationFactory @Inject constructor(
             .build()
     }
 
-    fun digestNotification(count: Int, first: String?): Notification =
-        NotificationCompat.Builder(context, "daily_digest")
+    fun digestNotification(count: Int, lines: List<String>): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_DAILY_DIGEST,
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = if (count == 0) "今天没有待办，轻松一下" else "今天糖没黏上 $count 件事"
+        val shown = lines.take(MAX_DIGEST_LINES)
+        val more = count - shown.size
+        val inbox = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        shown.forEach { inbox.addLine(it) }
+        if (more > 0) inbox.addLine("…还有 $more 件")
+        val summary = when {
+            count == 0 -> "今天干净，糖没黏上任何事。"
+            else -> shown.joinToString("；") + if (more > 0) "；等 $count 件" else ""
+        }
+        return NotificationCompat.Builder(context, "daily_digest")
             .setSmallIcon(R.drawable.ic_notification_sugar)
-            .setContentTitle("今天糖没黏上 ${count} 件事")
-            .setContentText(first?.let { "先看：$it" } ?: "今天干净，糖没黏上任何事。")
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(inbox)
+            .setContentIntent(contentIntent)
+            .setNumber(count)
             .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
             .build()
+    }
 
     fun healthNotification(message: String): Notification =
         NotificationCompat.Builder(context, "system_health")
@@ -537,6 +562,8 @@ class NotificationFactory @Inject constructor(
         const val SUMMARY_NOTIFICATION_ID = 7199
         const val GUARD_NOTIFICATION_ID = 7002
         private const val REQUEST_DND_PERMISSION = 7003
+        private const val REQUEST_DAILY_DIGEST = 7004
+        private const val MAX_DIGEST_LINES = 8
     }
 
     fun notificationId(taskId: Long): Int = 0x10000000 or stableId(taskId)

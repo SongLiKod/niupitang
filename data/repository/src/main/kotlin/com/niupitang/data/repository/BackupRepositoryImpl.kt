@@ -46,6 +46,8 @@ data class BackupTask(
     val appDeeplink: String? = null,
     val appLabel: String? = null,
     val locationPresetId: Long? = null,
+    val skipFromDate: String? = null,
+    val skipUntilDate: String? = null,
     val nextFireAt: Long? = null,
     val lastFireAt: Long? = null,
     val createdAt: Long,
@@ -97,7 +99,8 @@ class BackupRepositoryImpl @Inject constructor(
                 repeatIntervalMinutes = e.repeatIntervalMin, snoozeMinutes = e.snoozeMinutes,
                 soundUri = e.soundUri,
                 appPackage = e.appPackage, appDeeplink = e.appDeeplink, appLabel = e.appLabel,
-                locationPresetId = e.locationPresetId, nextFireAt = e.nextFireAt,
+                locationPresetId = e.locationPresetId, skipFromDate = e.skipFromDate,
+                skipUntilDate = e.skipUntilDate, nextFireAt = e.nextFireAt,
                 lastFireAt = e.lastFireAt, createdAt = e.createdAt, updatedAt = e.updatedAt,
             )
         }
@@ -167,7 +170,8 @@ class BackupRepositoryImpl @Inject constructor(
         doneOccurrences = doneOccurrences, holidayPolicy = holidayPolicy,
         preAlertMinutes = preAlertMinutes, repeatIntervalMin = repeatIntervalMinutes,
         snoozeMinutes = snoozeMinutes, soundUri = soundUri, appPackage = appPackage, appDeeplink = appDeeplink,
-        appLabel = appLabel, locationPresetId = locationPresetId, nextFireAt = nextFireAt,
+        appLabel = appLabel, locationPresetId = locationPresetId,
+        skipFromDate = skipFromDate, skipUntilDate = skipUntilDate, nextFireAt = nextFireAt,
         lastFireAt = lastFireAt, createdAt = createdAt, updatedAt = updatedAt,
     )
 }

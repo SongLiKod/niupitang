@@ -2,6 +2,7 @@ package com.niupitang.domain.model
 
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.LocalDate
 
 interface TaskRepository {
     fun observeAll(): Flow<List<Task>>
@@ -15,6 +16,19 @@ interface TaskRepository {
     suspend fun updateAll(tasks: List<Task>)
     suspend fun delete(id: Long)
     suspend fun countLevel(level: StrengthLevel): Int
+}
+
+
+interface LeaveRepository {
+    fun observeAll(): Flow<List<LeavePlan>>
+    suspend fun getAll(): List<LeavePlan>
+    suspend fun get(id: Long): LeavePlan?
+    /** 保存计划及其关联任务；返回计划 id。 */
+    suspend fun save(plan: LeavePlan): Long
+    suspend fun delete(id: Long)
+    suspend fun deleteAll()
+    suspend fun getByTask(taskId: Long): List<LeavePlan>
+    suspend fun rangesForTask(taskId: Long): List<ClosedRange<LocalDate>>
 }
 
 interface ReminderLogRepository {

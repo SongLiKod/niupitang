@@ -5,6 +5,7 @@ import com.niupitang.domain.model.CalendarRepository
 import com.niupitang.domain.model.CrashReportRepository
 import com.niupitang.domain.model.GeoReminderRepository
 import com.niupitang.domain.model.HolidayRepository
+import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.TaskRepository
@@ -40,4 +41,7 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun bindCrashReportRepository(impl: CrashReportRepositoryImpl): CrashReportRepository
+
+    @Binds @Singleton
+    abstract fun bindLeaveRepository(impl: LeaveRepositoryImpl): LeaveRepository
 }

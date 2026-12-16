@@ -39,6 +39,8 @@ data class TaskEntity(
     @ColumnInfo(name = "app_deeplink") val appDeeplink: String? = null,
     @ColumnInfo(name = "app_label") val appLabel: String? = null,
     @ColumnInfo(name = "location_preset_id") val locationPresetId: Long? = null,
+    @ColumnInfo(name = "skip_from_date") val skipFromDate: String? = null,
+    @ColumnInfo(name = "skip_until_date") val skipUntilDate: String? = null,
     @ColumnInfo(name = "next_fire_at") val nextFireAt: Long? = null,
     @ColumnInfo(name = "last_fire_at") val lastFireAt: Long? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -105,4 +107,38 @@ data class GeoReminderEntity(
     @ColumnInfo(name = "last_triggered_at") val lastTriggeredAt: Long? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+
+@Entity(tableName = "leave_plan")
+data class LeavePlanEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "start_date") val startDate: String,
+    @ColumnInfo(name = "end_date") val endDate: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "leave_task",
+    primaryKeys = ["leave_id", "task_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LeavePlanEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["leave_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["task_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["task_id"], name = "idx_leave_task_task")],
+)
+data class LeaveTaskEntity(
+    @ColumnInfo(name = "leave_id") val leaveId: Long,
+    @ColumnInfo(name = "task_id") val taskId: Long,
 )

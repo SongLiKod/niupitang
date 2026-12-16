@@ -3,6 +3,7 @@ package com.niupitang.feature.tasks
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.Task
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class TaskDetailUiState(
@@ -34,6 +37,7 @@ data class TaskDetailUiState(
     val logs: List<ReminderLog> = emptyList(),
     val now: Instant = Instant.now(),
     val loading: Boolean = true,
+    val leaveRange: ClosedRange<LocalDate>? = null,
 )
 
 sealed interface TaskDetailEffect {
@@ -47,6 +51,7 @@ class TaskDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     taskRepository: TaskRepository,
     logRepository: ReminderLogRepository,
+    leaveRepository: LeaveRepository,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
     private val skipToday: SkipTodayUseCase,
@@ -61,13 +66,18 @@ class TaskDetailViewModel @Inject constructor(
     val state: StateFlow<TaskDetailUiState> = combine(
         taskRepository.observeAll(),
         logRepository.observeForTask(taskId),
+        leaveRepository.observeAll(),
         ticker,
-    ) { tasks, logs, now ->
+    ) { tasks, logs, leaves, now ->
+        val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+        val plans = leaves.filter { taskId in it.taskIds && !it.endDate.isBefore(today) }
+        val chosen = plans.firstOrNull { it.contains(today) } ?: plans.minByOrNull { it.startDate }
         TaskDetailUiState(
             task = tasks.firstOrNull { it.id == taskId },
             logs = logs,
             now = now,
             loading = false,
+            leaveRange = chosen?.let { it.startDate..it.endDate },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskDetailUiState())
 

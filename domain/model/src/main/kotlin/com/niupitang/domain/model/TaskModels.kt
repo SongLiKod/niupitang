@@ -64,11 +64,24 @@ data class Task(
     val appDeeplink: String? = null,
     val appLabel: String? = null,
     val locationPresetId: Long? = null,
+    /** 请假/暂停提醒区间（含起止日）；期间按规则命中的日期直接跳过，不改重复规则。 */
+    val skipFromDate: LocalDate? = null,
+    val skipUntilDate: LocalDate? = null,
     val nextFireAt: Instant? = null,
     val lastFireAt: Instant? = null,
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = Instant.now(),
 ) {
+    /** 有效的请假区间；起止缺失或倒置时视为未设置。 */
+    fun leaveRange(): ClosedRange<LocalDate>? {
+        val start = skipFromDate ?: return null
+        val end = skipUntilDate ?: return null
+        if (end < start) return null
+        return start..end
+    }
+
+    fun isOnLeave(date: LocalDate): Boolean = leaveRange()?.contains(date) == true
+
     /** 规则摘要，供详情页与卡片展示。 */
     fun ruleSummary(): String {
         val time = "%02d:%02d".format(triggerHour, triggerMinute)

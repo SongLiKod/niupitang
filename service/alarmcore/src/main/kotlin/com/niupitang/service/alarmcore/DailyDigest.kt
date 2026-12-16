@@ -43,10 +43,18 @@ class DailyDigestWorker(
             val today = LocalDate.now(zone)
             val todays = tasks.filter { task ->
                 task.nextFireAt?.atZone(zone)?.toLocalDate() == today
+            }.sortedBy { it.nextFireAt }
+            val lines = todays.map { task ->
+                val time = task.nextFireAt?.atZone(zone)?.toLocalTime()
+                if (time != null) {
+                    "%02d:%02d %s".format(time.hour, time.minute, task.title)
+                } else {
+                    task.title
+                }
             }
             entry.notificationFactory().notify(
                 8100,
-                entry.notificationFactory().digestNotification(todays.size, todays.firstOrNull()?.title),
+                entry.notificationFactory().digestNotification(todays.size, lines),
             )
         }
         entry.dailyDigestScheduler().scheduleNext(applicationContext)

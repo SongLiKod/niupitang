@@ -120,6 +120,7 @@ fun SettingsScreen(
     onGeoReminders: () -> Unit,
     onAbout: () -> Unit,
     onAlarmStyle: () -> Unit,
+    onLeaves: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -472,6 +473,14 @@ fun SettingsScreen(
                             modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
                         )
                     }
+                }
+                item {
+                    SugarSettingRow(
+                        title = "暂停计划",
+                        subtitle = "按日期统一暂停多个闹钟，可编辑、取消或删除",
+                        icon = SugarIcons.Leave,
+                        onClick = onLeaves,
+                    )
                 }
                 item {
                     SugarSettingRow(

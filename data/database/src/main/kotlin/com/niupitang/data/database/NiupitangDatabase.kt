@@ -8,6 +8,8 @@ import com.niupitang.data.database.migration.MIGRATION_1_2
 import com.niupitang.data.database.migration.MIGRATION_2_3
 import com.niupitang.data.database.migration.MIGRATION_3_4
 import com.niupitang.data.database.migration.MIGRATION_4_5
+import com.niupitang.data.database.migration.MIGRATION_5_6
+import com.niupitang.data.database.migration.MIGRATION_6_7
 
 @Database(
     entities = [
@@ -16,8 +18,10 @@ import com.niupitang.data.database.migration.MIGRATION_4_5
         LocationPresetEntity::class,
         HolidayEntity::class,
         GeoReminderEntity::class,
+        LeavePlanEntity::class,
+        LeaveTaskEntity::class,
     ],
-    version = 5,
+    version = 7,
     exportSchema = true,
 )
 abstract class NiupitangDatabase : RoomDatabase() {
@@ -26,11 +30,12 @@ abstract class NiupitangDatabase : RoomDatabase() {
     abstract fun locationPresetDao(): LocationPresetDao
     abstract fun holidayDao(): HolidayDao
     abstract fun geoReminderDao(): GeoReminderDao
+    abstract fun leaveDao(): LeaveDao
 
     companion object {
         fun build(context: Context): NiupitangDatabase =
             Room.databaseBuilder(context, NiupitangDatabase::class.java, "niupitang.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
     }

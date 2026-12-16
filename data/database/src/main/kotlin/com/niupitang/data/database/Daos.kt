@@ -126,3 +126,49 @@ interface GeoReminderDao {
     @Query("UPDATE geo_reminder SET last_triggered_at = :at, updated_at = :at WHERE id = :id")
     suspend fun markTriggered(id: Long, at: Long)
 }
+
+
+@Dao
+interface LeaveDao {
+    @Query("SELECT * FROM leave_plan ORDER BY start_date DESC, id DESC")
+    fun observePlans(): Flow<List<LeavePlanEntity>>
+
+    @Query("SELECT * FROM leave_task")
+    fun observeLinks(): Flow<List<LeaveTaskEntity>>
+
+    @Query("SELECT * FROM leave_plan ORDER BY start_date DESC, id DESC")
+    suspend fun getAll(): List<LeavePlanEntity>
+
+    @Query("SELECT * FROM leave_plan WHERE id = :id")
+    suspend fun get(id: Long): LeavePlanEntity?
+
+    @Query("SELECT * FROM leave_task WHERE leave_id = :leaveId")
+    suspend fun linksForPlan(leaveId: Long): List<LeaveTaskEntity>
+
+    @Query(
+        "SELECT p.* FROM leave_plan p INNER JOIN leave_task l ON p.id = l.leave_id " +
+            "WHERE l.task_id = :taskId ORDER BY p.start_date ASC"
+    )
+    suspend fun plansForTask(taskId: Long): List<LeavePlanEntity>
+
+    @Insert
+    suspend fun insertPlan(entity: LeavePlanEntity): Long
+
+    @Update
+    suspend fun updatePlan(entity: LeavePlanEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLinks(links: List<LeaveTaskEntity>)
+
+    @Query("DELETE FROM leave_task WHERE leave_id = :leaveId")
+    suspend fun deleteLinks(leaveId: Long)
+
+    @Query("DELETE FROM leave_plan WHERE id = :id")
+    suspend fun deletePlan(id: Long)
+
+    @Query("DELETE FROM leave_task")
+    suspend fun deleteAllLinks()
+
+    @Query("DELETE FROM leave_plan")
+    suspend fun deleteAllPlans()
+}
