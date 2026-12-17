@@ -170,11 +170,25 @@ class NotificationFactory @Inject constructor(
         } else {
             presentation.channelId
         }
+        val status = reminderStatusLine(attempt)
+        val detail = buildString {
+            append(status)
+            task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                append('\n')
+                append(note)
+            }
+            append("\n点一下打开提醒页，可完成、稍后或跳过")
+        }
+        val accent = if (presentation.alertTint) 0xFFC0452F.toInt() else 0xFFC87A33.toInt()
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_sugar)
-            .setContentTitle(if (presentation.alertTint) "还在等你" else task.title)
-            .setContentText(nagText(task, attempt))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(nagText(task, attempt)))
+            .setContentTitle(task.title)
+            .setContentText(status)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(detail)
+                    .setSummaryText("第 $attempt 次提醒"),
+            )
             .setContentIntent(content)
             .setOngoing(presentation.ongoing)
             .setAutoCancel(false)
@@ -182,8 +196,7 @@ class NotificationFactory @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(if (presentation.ongoing) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(0xFFC87A33.toInt())
-            .setProgress(task.nagLimitDaily.coerceAtLeast(1), attempt.coerceAtMost(task.nagLimitDaily), false)
+            .setColor(accent)
             .addAction(action(task.id, ReminderAction.COMPLETE, "完成", 1))
             .addAction(action(task.id, ReminderAction.SNOOZE, "稍后 ${task.snoozeMinutes} 分钟", 2))
             .addAction(action(task.id, ReminderAction.SKIP, "跳过今天", 3))
@@ -199,12 +212,11 @@ class NotificationFactory @Inject constructor(
         return builder.build()
     }
 
-    private fun nagText(task: Task, attempt: Int): String = when {
-        attempt <= 1 -> if (task.strengthLevel.label == "糖霜") "该${task.title}了，别装没看见" else
-            "该${task.title}了，别装没看见"
-        attempt == 2 -> "还在等你"
-        attempt == 3 -> "第 3 次了，真的"
-        else -> "我还在，第 $attempt 次了"
+    private fun reminderStatusLine(attempt: Int): String = when {
+        attempt <= 1 -> "到点啦 · 别装没看见"
+        attempt == 2 -> "还在等你 · 第 2 次提醒"
+        attempt == 3 -> "第 3 次了 · 真的该处理了"
+        else -> "第 $attempt 次了 · 我还在等你"
     }
 
     fun preAlertNotification(task: Task): Notification {
