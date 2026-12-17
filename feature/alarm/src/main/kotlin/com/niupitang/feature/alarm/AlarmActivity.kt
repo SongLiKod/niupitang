@@ -39,6 +39,7 @@ import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.alarm.AlarmTensionBar
 import com.niupitang.core.design.alarm.AlarmVisualScene
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.SugarConfirmDialog
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPrimaryButton
@@ -272,12 +273,10 @@ private fun AlarmScreen(
                 Spacer(Modifier.height(18.dp))
             }
             when (ackMode) {
-                AckMode.TAP -> SugarPrimaryButton(
-                    text = "完成",
-                    onClick = completeWithEffect,
+                AckMode.TAP -> TapToComplete(
+                    onComplete = completeWithEffect,
+                    label = "点一下完成",
                     enabled = !celebrating,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = SugarIcons.Check,
                 )
                 AckMode.HOLD_600 -> HoldToComplete(
                     onComplete = completeWithEffect,

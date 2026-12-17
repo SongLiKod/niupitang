@@ -56,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
@@ -671,7 +672,11 @@ private fun PendingCard(
                 }
             }
             if (presentation.ackMode == AckMode.TAP) {
-                SugarPrimaryButton(text = "完成", onClick = onComplete, icon = SugarIcons.Check)
+                TapToComplete(
+                    onComplete = onComplete,
+                    label = "点一下完成",
+                    size = 104.dp,
+                )
             } else {
                 HoldToComplete(
                     onComplete = onComplete,

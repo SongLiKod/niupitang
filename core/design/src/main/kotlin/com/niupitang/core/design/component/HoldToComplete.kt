@@ -4,12 +4,13 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,55 @@ import androidx.compose.ui.unit.sp
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
 import kotlinx.coroutines.launch
+
+/**
+ * 点一下完成：与 [HoldToComplete] 使用同一套圆形外观，只把交互换成单击，
+ * 用于低强度提醒，保证所有全屏提醒页的完成按钮都是统一的圆形。
+ */
+@Composable
+fun TapToComplete(
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "点一下完成",
+    size: Dp = 156.dp,
+    enabled: Boolean = true,
+) {
+    val colors = LocalSugarColors.current
+    Box(
+        modifier
+            .size(size)
+            .background(
+                colors.caramel.copy(alpha = if (enabled) 0.10f else 0.05f),
+                CircleShape,
+            )
+            .semantics { contentDescription = "完成" }
+            .clickable(enabled = enabled, onClick = onComplete),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(size)) {
+            val stroke = 5.dp.toPx()
+            val radius = (this.size.minDimension - stroke) / 2f
+            drawCircle(
+                color = colors.caramel.copy(alpha = if (enabled) 0.55f else 0.25f),
+                radius = radius,
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "完成",
+                color = if (enabled) colors.ink else colors.ink2,
+                style = SugarText.countdownSmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
+            )
+            Text(
+                text = label,
+                color = colors.ink2,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
 
 /**
  * 长按完成环：外圈 600ms 走完触发 onComplete，中途松手回弹到 0。

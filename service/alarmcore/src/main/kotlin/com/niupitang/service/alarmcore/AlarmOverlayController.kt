@@ -189,36 +189,33 @@ class AlarmOverlayController @Inject constructor(
 
         column.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
 
-        if (presentation.ackMode == AckMode.HOLD_THEN_CONFIRM) {
-            column.addView(
-                primaryButton("按住，再确认一次").apply {
+        val completeHint = when (presentation.ackMode) {
+            AckMode.HOLD_THEN_CONFIRM -> "按住，再确认一次"
+            AckMode.HOLD_600 -> "按住完成"
+            AckMode.TAP -> "点一下完成"
+        }
+        val complete = completeCircle(completeHint).apply {
+            when (presentation.ackMode) {
+                AckMode.HOLD_THEN_CONFIRM -> {
                     setOnLongClickListener {
                         confirmComplete(task, attempt)
                         true
                     }
                     setOnClickListener { toast("糊住档要按住才能完成") }
-                },
-                buttonParams(),
-            )
-        } else if (presentation.ackMode == AckMode.HOLD_600) {
-            column.addView(
-                primaryButton("按住完成").apply {
+                }
+                AckMode.HOLD_600 -> {
                     setOnLongClickListener {
                         finish(ReminderAction.COMPLETE, task.id)
                         true
                     }
                     setOnClickListener { toast("按住 0.6 秒才算完成") }
-                },
-                buttonParams(),
-            )
-        } else {
-            column.addView(
-                primaryButton("完成").apply {
-                    setOnClickListener { finish(ReminderAction.COMPLETE, task.id) }
-                },
-                buttonParams(),
-            )
+                }
+                AckMode.TAP -> setOnClickListener {
+                    finish(ReminderAction.COMPLETE, task.id)
+                }
+            }
         }
+        column.addView(complete, completeButtonParams())
 
         if (!task.appLabel.isNullOrBlank()) {
             column.addView(space(14))
@@ -315,16 +312,35 @@ class AlarmOverlayController @Inject constructor(
         screenWakeLock = null
     }
 
-    private fun primaryButton(label: String): Button = Button(context).apply {
-        text = label
-        isAllCaps = false
-        textSize = 17f
-        setTextColor(Color.WHITE)
-        stateListAnimator = null
-        backgroundTintList = null
-        background = rounded(CARAMEL, 16)
-        minHeight = dp(54)
+    private fun completeCircle(hint: String): FrameLayout = FrameLayout(context).apply {
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(26, 200, 122, 51))
+            setStroke(dp(4), Color.argb(140, 200, 122, 51))
+        }
+        isClickable = true
+        contentDescription = if (hint.contains("按住")) "完成，$hint" else "完成"
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+        column.addView(text("完成", 34f, INK, Typeface.NORMAL).apply { gravity = Gravity.CENTER })
+        column.addView(space(2))
+        column.addView(text(hint, 11f, INK2, Typeface.NORMAL).apply { gravity = Gravity.CENTER })
+        addView(
+            column,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
     }
+
+    private fun completeButtonParams(): LinearLayout.LayoutParams =
+        LinearLayout.LayoutParams(dp(140), dp(140)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
 
     private fun secondaryButton(label: String): Button = Button(context).apply {
         text = label

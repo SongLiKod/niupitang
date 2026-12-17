@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarConfirmDialog
@@ -339,11 +340,17 @@ private fun DetailActions(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ackMode == AckMode.TAP) {
-                    SugarPrimaryButton(
-                        text = "完成",
-                        onClick = onComplete,
+                    TapToComplete(
+                        onComplete = onComplete,
+                        label = "点一下完成",
+                        size = 106.dp,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "点一下就能完成；完成后按规则排下一次",
+                        color = colors.ink2,
+                        fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
-                        icon = SugarIcons.Check,
                     )
                 } else {
                     HoldToComplete(
