@@ -110,6 +110,17 @@ data class GeoReminderEntity(
 )
 
 
+@Entity(tableName = "mute_window")
+data class MuteWindowEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "start_at") val startAt: Long,
+    @ColumnInfo(name = "end_at") val endAt: Long,
+    @ColumnInfo(name = "label") val label: String? = null,
+    @ColumnInfo(name = "source") val source: String = "CUSTOM",
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
 @Entity(tableName = "leave_plan")
 data class LeavePlanEntity(
     @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,

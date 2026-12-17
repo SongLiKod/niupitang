@@ -74,6 +74,8 @@ import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
+import com.niupitang.domain.model.CalendarEvent
+import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
@@ -88,11 +90,13 @@ fun TodayScreen(
     onOpenTask: (Long) -> Unit,
     onOpenLog: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenMute: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val calendarSuggestion by viewModel.calendarSuggestion.collectAsStateWithLifecycle()
+    val activeMeeting by viewModel.activeMeeting.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     val context = LocalContext.current
@@ -124,6 +128,13 @@ fun TodayScreen(
                     subtitle = "黏上了，就甩不掉",
                     actions = {
                         SugarIconButton(
+                            icon = SugarIcons.Mute,
+                            contentDescription = "临时静音",
+                            onClick = onOpenMute,
+                            tint = if (state.activeMute != null) colors().alert else colors().caramel,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        SugarIconButton(
                             icon = SugarIcons.Mic,
                             contentDescription = "语音加任务",
                             onClick = onVoiceCreate,
@@ -143,6 +154,17 @@ fun TodayScreen(
                         }
                     },
                 )
+            }
+            if (state.activeMute != null || activeMeeting != null) {
+                item {
+                    MuteStatusCard(
+                        activeMute = state.activeMute,
+                        activeMeeting = activeMeeting,
+                        now = state.now,
+                        onCancelMute = { state.activeMute?.let(viewModel::cancelMute) },
+                        onOpenMute = onOpenMute,
+                    )
+                }
             }
             if (state.pending.isNotEmpty() || state.nextTask != null) {
                 item {
@@ -530,6 +552,71 @@ private fun CalendarSuggestionCard(
                 text = "忽略",
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MuteStatusCard(
+    activeMute: MuteWindow?,
+    activeMeeting: CalendarEvent?,
+    now: java.time.Instant,
+    onCancelMute: () -> Unit,
+    onOpenMute: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+        if (activeMute != null) {
+            Text(
+                "已静音 · ${formatMuteClock(activeMute.endAt)} 自动恢复",
+                style = SugarText.topTitle.copy(fontSize = 16.sp),
+                color = colors.alert,
+            )
+            activeMute.label?.let {
+                Spacer(Modifier.height(3.dp))
+                Text(it, color = colors.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "还剩 ${formatMuteRemaining(now, activeMute.endAt)}，期间照常提醒但不出声",
+                color = colors.ink2,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SugarOutlineButton(
+                    text = "结束静音",
+                    onClick = onCancelMute,
+                    modifier = Modifier.weight(1f),
+                )
+                SugarOutlineButton(
+                    text = "静音设置",
+                    onClick = onOpenMute,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else if (activeMeeting != null) {
+            Text(
+                "会议中 · 自动静音",
+                style = SugarText.topTitle.copy(fontSize = 16.sp),
+                color = colors.caramel,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "${activeMeeting.title} · ${formatMuteClock(activeMeeting.end)} 结束前不出声",
+                color = colors.ink,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            SugarOutlineButton(
+                text = "静音到散会",
+                onClick = onOpenMute,
+                modifier = Modifier.fillMaxWidth(),
+                icon = SugarIcons.Mute,
             )
         }
     }

@@ -129,6 +129,36 @@ interface GeoReminderDao {
 
 
 @Dao
+interface MuteWindowDao {
+    @Query("SELECT * FROM mute_window ORDER BY start_at ASC, id ASC")
+    fun observeAll(): Flow<List<MuteWindowEntity>>
+
+    @Query("SELECT * FROM mute_window ORDER BY start_at ASC, id ASC")
+    suspend fun getAll(): List<MuteWindowEntity>
+
+    @Query("SELECT * FROM mute_window WHERE id = :id")
+    suspend fun get(id: Long): MuteWindowEntity?
+
+    @Query("SELECT * FROM mute_window WHERE start_at <= :now AND end_at > :now ORDER BY end_at ASC")
+    suspend fun activeAt(now: Long): List<MuteWindowEntity>
+
+    @Insert
+    suspend fun insert(entity: MuteWindowEntity): Long
+
+    @Update
+    suspend fun update(entity: MuteWindowEntity)
+
+    @Query("DELETE FROM mute_window WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM mute_window")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM mute_window WHERE end_at <= :now")
+    suspend fun deleteEnded(now: Long): Int
+}
+
+@Dao
 interface LeaveDao {
     @Query("SELECT * FROM leave_plan ORDER BY start_date DESC, id DESC")
     fun observePlans(): Flow<List<LeavePlanEntity>>

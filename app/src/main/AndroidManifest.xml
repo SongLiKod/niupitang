@@ -129,6 +129,10 @@
             android:exported="false" />
 
         <receiver
+            android:name="com.niupitang.service.alarmcore.MuteWindowReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="com.niupitang.service.alarmcore.BulkReminderActionReceiver"
             android:exported="false" />
 

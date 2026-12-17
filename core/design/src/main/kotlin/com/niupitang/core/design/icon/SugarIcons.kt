@@ -461,6 +461,24 @@ object SugarIcons {
             moveTo(19f, 12f); lineTo(19.1f, 12f)
         }
     }
+
+    /** 临时静音：斜线划过的铃铛。 */
+    val Mute: ImageVector = icon("sugar_mute") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(6f, 16f); lineTo(6f, 10f)
+            curveTo(6f, 6.7f, 8.7f, 4f, 12f, 4f)
+            curveTo(15.3f, 4f, 18f, 6.7f, 18f, 10f)
+            lineTo(18f, 16f); lineTo(20f, 18f); lineTo(4f, 18f); close()
+            moveTo(10f, 21f); lineTo(14f, 21f)
+            moveTo(4f, 4f); lineTo(20f, 20f)
+        }
+    }
 }
 
 private fun stroke() = SolidColor(Color.Black)

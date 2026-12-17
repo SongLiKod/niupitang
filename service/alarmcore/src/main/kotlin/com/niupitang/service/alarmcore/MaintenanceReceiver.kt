@@ -15,6 +15,7 @@ import javax.inject.Inject
 class MaintenanceReceiver : BroadcastReceiver() {
 
     @Inject lateinit var rescheduleAll: com.niupitang.domain.usecase.RescheduleAllUseCase
+    @Inject lateinit var restoreMuteWindows: com.niupitang.domain.usecase.RestoreMuteWindowsUseCase
     @Inject lateinit var digestScheduler: DailyDigestScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,6 +23,7 @@ class MaintenanceReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                runCatching { restoreMuteWindows() }
                 runCatching { rescheduleAll() }
                 runCatching { digestScheduler.scheduleNext(context) }
                 runCatching { RecoveryWorker.schedule(context) }

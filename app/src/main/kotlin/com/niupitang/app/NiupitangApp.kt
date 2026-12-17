@@ -49,6 +49,7 @@ import com.niupitang.feature.tasks.TaskDetailScreen
 import com.niupitang.feature.tasks.TaskEditorScreen
 import com.niupitang.feature.tasks.TasksScreen
 import com.niupitang.feature.tasks.VoiceTaskScreen
+import com.niupitang.feature.today.MuteScreen
 import com.niupitang.feature.today.TodayScreen
 
 private object Routes {
@@ -67,6 +68,7 @@ private object Routes {
     const val ABOUT = "about"
     const val ALARM_STYLE = "alarm-style"
     const val LEAVES = "leaves"
+    const val MUTE = "mute"
     const val LEAVE_EDITOR = "leave-editor?leaveId={leaveId}"
 
     fun detail(id: Long) = "task/$id"
@@ -198,6 +200,7 @@ fun NiupitangApp(
                                 }
                             },
                             onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
+                            onOpenMute = { navController.navigate(Routes.MUTE) },
                         )
                     }
                 }
@@ -223,6 +226,7 @@ fun NiupitangApp(
                         onAbout = { navController.navigate(Routes.ABOUT) },
                         onAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
                         onLeaves = { navController.navigate(Routes.LEAVES) },
+                        onMute = { navController.navigate(Routes.MUTE) },
                     )
                 }
                 composable(
@@ -306,6 +310,9 @@ fun NiupitangApp(
                         onCreate = { navController.navigate(Routes.leaveEditor()) },
                         onEdit = { navController.navigate(Routes.leaveEditor(it)) },
                     )
+                }
+                composable(Routes.MUTE) {
+                    MuteScreen(onBack = { navController.popBackStack() })
                 }
                 composable(
                     route = Routes.LEAVE_EDITOR,

@@ -121,6 +121,7 @@ fun SettingsScreen(
     onAbout: () -> Unit,
     onAlarmStyle: () -> Unit,
     onLeaves: () -> Unit,
+    onMute: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -436,7 +437,7 @@ fun SettingsScreen(
                         subtitle = when {
                             !settings.calendarLinkedEnabled -> "读取系统日历，会前 10 分钟建议提醒；默认关闭"
                             !calendarGranted -> "已开启，但缺少日历权限；点开关重新授权"
-                            else -> "已开启 · 会前 10 分钟建议提醒；会议中静默"
+                            else -> "已开启 · 会前 10 分钟建议提醒；会议中保留通知但不出声"
                         },
                         icon = SugarIcons.Clock,
                         trailing = {
@@ -473,6 +474,14 @@ fun SettingsScreen(
                             modifier = Modifier.padding(horizontal = SugarSpacing.page, vertical = 4.dp),
                         )
                     }
+                }
+                item {
+                    SugarSettingRow(
+                        title = "临时静音",
+                        subtitle = "按时间段禁音全部闹钟，结束后自动恢复",
+                        icon = SugarIcons.Mute,
+                        onClick = onMute,
+                    )
                 }
                 item {
                     SugarSettingRow(

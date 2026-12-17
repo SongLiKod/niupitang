@@ -46,6 +46,10 @@ class AlarmScheduler @Inject constructor(
         commandBus.stop(taskId)
     }
 
+    override fun refreshActivePresentation() {
+        ReminderService.refreshActiveReminders()
+    }
+
     fun scheduleAt(task: Task, at: Instant, kind: Int = KIND_MAIN) {
         val pi = pendingIntent(task.id, kind)
         val showIntent = PendingIntent.getActivity(

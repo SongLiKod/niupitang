@@ -19,6 +19,25 @@ interface TaskRepository {
 }
 
 
+interface MuteWindowRepository {
+    fun observeAll(): Flow<List<MuteWindow>>
+    suspend fun getAll(): List<MuteWindow>
+    suspend fun get(id: Long): MuteWindow?
+    suspend fun activeAt(now: Instant): List<MuteWindow>
+    /** 新增或更新窗口，返回窗口 id。 */
+    suspend fun save(window: MuteWindow): Long
+    suspend fun delete(id: Long)
+    suspend fun deleteAll()
+    /** 清理已经结束的窗口，返回删除条数。 */
+    suspend fun deleteEnded(now: Instant): Int
+}
+
+/** 临时静音窗口的开始/结束系统闹钟，实现位于 service:alarmcore。 */
+interface ReminderMuteScheduler {
+    fun schedule(window: MuteWindow)
+    fun cancel(window: MuteWindow)
+}
+
 interface LeaveRepository {
     fun observeAll(): Flow<List<LeavePlan>>
     suspend fun getAll(): List<LeavePlan>
@@ -130,4 +149,7 @@ interface ReminderScheduler {
 
     /** 立即终止该任务正在进行的催办循环与声音（通知由实现一并清理）。 */
     fun stopNagging(taskId: Long)
+
+    /** 静音窗口变化后，让正在进行的提醒立刻按最新静音状态重新呈现。 */
+    fun refreshActivePresentation()
 }

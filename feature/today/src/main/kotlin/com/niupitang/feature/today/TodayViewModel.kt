@@ -7,6 +7,8 @@ import com.niupitang.domain.model.HolidayData
 import com.niupitang.domain.model.HolidayRepository
 import com.niupitang.domain.model.CalendarEvent
 import com.niupitang.domain.model.CalendarRepository
+import com.niupitang.domain.model.MuteWindow
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.SettingsRepository
@@ -14,6 +16,7 @@ import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import com.niupitang.domain.usecase.CalendarReminderUseCase
+import com.niupitang.domain.usecase.CancelMuteWindowUseCase
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import com.niupitang.domain.usecase.SnoozeTaskUseCase
 import com.niupitang.domain.usecase.ValidationResult
@@ -52,6 +55,7 @@ data class TodayUiState(
     val punctualityWarning: PunctualityWarning? = null,
     val holidayStatus: HolidayStatus? = null,
     val globalSoundUri: String? = null,
+    val activeMute: MuteWindow? = null,
 )
 
 /** 近 7 天准点率低于 95% 时的主动提示数据。 */
@@ -84,10 +88,12 @@ class TodayViewModel @Inject constructor(
     logRepository: ReminderLogRepository,
     holidayRepository: HolidayRepository,
     private val settingsRepository: SettingsRepository,
+    private val muteWindowRepository: MuteWindowRepository,
     private val calendarRepository: CalendarRepository,
     private val calendarReminder: CalendarReminderUseCase,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
+    private val cancelMuteWindow: CancelMuteWindowUseCase,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -107,8 +113,12 @@ class TodayViewModel @Inject constructor(
         logRepository.observeSince(Instant.now().minus(7, ChronoUnit.DAYS)),
         ticker,
         holidayData,
-        settingsRepository.settings,
-    ) { tasks, logs, now, holidays, settings ->
+        combine(settingsRepository.settings, muteWindowRepository.observeAll()) { settings, windows ->
+            settings to windows
+        },
+    ) { tasks, logs, now, holidays, settingsAndMutes ->
+        val settings = settingsAndMutes.first
+        val muteWindows = settingsAndMutes.second
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val pending = tasks.filter { it.state == TaskState.AWAITING_ACK && it.enabled }
@@ -171,11 +181,14 @@ class TodayViewModel @Inject constructor(
             punctualityWarning = punctualityWarning,
             holidayStatus = holidayStatus,
             globalSoundUri = settings.soundUri,
+            activeMute = muteWindows.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
 
     private val _calendarSuggestion = MutableStateFlow<CalendarSuggestion?>(null)
     val calendarSuggestion: StateFlow<CalendarSuggestion?> = _calendarSuggestion.asStateFlow()
+    private val _activeMeeting = MutableStateFlow<CalendarEvent?>(null)
+    val activeMeeting: StateFlow<CalendarEvent?> = _activeMeeting.asStateFlow()
     private val dismissedCalendarEvents = mutableSetOf<Long>()
 
     private val _effects = Channel<TodayEffect>(Channel.BUFFERED)
@@ -190,6 +203,7 @@ class TodayViewModel @Inject constructor(
                 .collectLatest { enabled ->
                     if (!enabled) {
                         _calendarSuggestion.value = null
+                        _activeMeeting.value = null
                         return@collectLatest
                     }
                     while (true) {
@@ -202,6 +216,8 @@ class TodayViewModel @Inject constructor(
 
     private suspend fun refreshCalendarSuggestion() {
         val now = Instant.now(clock)
+        _activeMeeting.value = runCatching { calendarRepository.current(now) }.getOrNull()
+            ?.takeIf { !it.allDay && it.end.isAfter(now) }
         // 只提前 24 小时显示建议；太远会让今日页被未来会议占满。
         val event = runCatching {
             calendarRepository.upcoming(8, Duration.ofHours(24))
@@ -249,6 +265,15 @@ class TodayViewModel @Inject constructor(
 
     fun snooze(task: Task) {
         viewModelScope.launch { snoozeTask(task.id, task.snoozeMinutes) }
+    }
+
+    fun cancelMute(window: MuteWindow) {
+        viewModelScope.launch {
+            val ok = runCatching { cancelMuteWindow(window.id) }.getOrDefault(false)
+            _effects.send(
+                TodayEffect.Message(if (ok) "已结束静音，提醒按原规则恢复" else "这个静音已经结束")
+            )
+        }
     }
 
     fun nagInterval(task: Task): Long = StrengthPolicy.interval(task, 2).toMillis()

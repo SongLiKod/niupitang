@@ -61,6 +61,15 @@ class NotificationFactory @Inject constructor(
             enableVibration(false)
             setShowBadge(false)
         }
+        val muteStatus = NotificationChannel(
+            CHANNEL_MUTE_STATUS,
+            "临时静音",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "临时静音结束时提示提醒已恢复"
+            setSound(null, null)
+            enableVibration(false)
+        }
         val voiceWake = NotificationChannel(
             VoiceWakeContract.CHANNEL_ONGOING,
             "语音唤醒",
@@ -105,6 +114,7 @@ class NotificationFactory @Inject constructor(
                 digest,
                 health,
                 guard,
+                muteStatus,
                 voiceWake,
                 voiceWakeAlert,
                 geoReminder,
@@ -249,6 +259,28 @@ class NotificationFactory @Inject constructor(
             .setContentText(message)
             .setAutoCancel(true)
             .build()
+
+    fun muteEndedNotification(): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_MUTE_STATUS,
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CHANNEL_MUTE_STATUS)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("静音结束，提醒已恢复")
+            .setContentText("接下来按原规则继续提醒你")
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .build()
+    }
 
     /**
      * 后台守护服务的常驻通知。低重要性、无声，只负责让用户知道
@@ -556,6 +588,7 @@ class NotificationFactory @Inject constructor(
     companion object {
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
+        const val CHANNEL_MUTE_STATUS = "mute_status"
         const val GEO_CHANNEL = "geo_reminder"
         const val GROUP_CHANNEL = "reminder_group"
         const val GROUP_REMINDERS = "niupitang_reminders"
@@ -563,6 +596,7 @@ class NotificationFactory @Inject constructor(
         const val GUARD_NOTIFICATION_ID = 7002
         private const val REQUEST_DND_PERMISSION = 7003
         private const val REQUEST_DAILY_DIGEST = 7004
+        private const val REQUEST_MUTE_STATUS = 7005
         private const val MAX_DIGEST_LINES = 8
     }
 

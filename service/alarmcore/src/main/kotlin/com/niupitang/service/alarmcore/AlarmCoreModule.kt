@@ -2,6 +2,8 @@ package com.niupitang.service.alarmcore
 
 import com.niupitang.domain.engine.NagGate
 import com.niupitang.domain.engine.SceneDetector
+import com.niupitang.domain.model.MuteWindowRepository
+import com.niupitang.domain.model.ReminderMuteScheduler
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.usecase.TaskCompletionAnnouncer
@@ -28,6 +30,9 @@ abstract class AlarmCoreModule {
     @Binds @Singleton
     abstract fun bindVoicePrompt(impl: VoicePromptPlayer): VoicePrompt
 
+    @Binds @Singleton
+    abstract fun bindMuteScheduler(impl: MuteAlarmScheduler): ReminderMuteScheduler
+
     companion object {
         @Provides @Singleton
         fun provideDailyDigestScheduler(): DailyDigestScheduler = DailyDigestScheduler()
@@ -36,7 +41,8 @@ abstract class AlarmCoreModule {
         fun provideNagGate(
             clock: Clock,
             settingsRepository: SettingsRepository,
+            muteWindowRepository: MuteWindowRepository,
             sceneDetector: SceneDetector,
-        ): NagGate = NagGate(clock, settingsRepository, sceneDetector)
+        ): NagGate = NagGate(clock, settingsRepository, muteWindowRepository, sceneDetector)
     }
 }

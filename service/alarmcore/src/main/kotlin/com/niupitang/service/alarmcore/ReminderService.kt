@@ -247,6 +247,32 @@ class ReminderService : Service() {
         nagLoop(awaiting, initialAttempt)
     }
 
+    /**
+     * 静音窗口开始/结束或提前取消后，让正在进行的提醒立即按最新闸门重呈现：
+     * 静音中立即停声并保留提醒通知；恢复后立即恢复声音/全屏。
+     */
+    fun reapplyActivePresentation() {
+        val ids = activeTasks.keys.toList()
+        if (ids.isEmpty()) return
+        scope.launch {
+            ids.forEach { taskId ->
+                val task = runCatching { taskRepository.get(taskId) }.getOrNull() ?: return@forEach
+                if (!task.enabled || task.state != TaskState.AWAITING_ACK) return@forEach
+                val attempt = activeAttempts[taskId] ?: 1
+                val plan = StrengthPolicy.presentation(task, attempt)
+                val gate = runCatching { nagGate.decide(task, plan) }.getOrNull() ?: return@forEach
+                when (gate) {
+                    is GateResult.Silent -> {
+                        // 提醒通知已经存在，保留即可；这里只负责立刻停声、收起全屏。
+                        ringtonePlayer.stop(taskId)
+                        activityLauncher.cancel(taskId)
+                    }
+                    is GateResult.Delay, is GateResult.Normal -> present(taskId)
+                }
+            }
+        }
+    }
+
     private suspend fun nagLoop(initialTask: Task, initialAttempt: Int) {
         var attempt = initialAttempt
         while (scope.isActive) {
@@ -489,6 +515,10 @@ class ReminderService : Service() {
             runCatching {
                 context.startService(Intent(context, ReminderService::class.java).setAction(ACTION_STOP_ALL))
             }
+        }
+
+        fun refreshActiveReminders() {
+            instance?.reapplyActivePresentation()
         }
     }
 }

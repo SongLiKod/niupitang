@@ -7,6 +7,7 @@ import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.usecase.RescheduleAllUseCase
+import com.niupitang.domain.usecase.RestoreMuteWindowsUseCase
 import com.niupitang.domain.usecase.VoicePrompt
 import com.niupitang.service.alarmcore.BuiltInVoiceSynthesizer
 import com.niupitang.service.alarmcore.DailyDigestScheduler
@@ -33,6 +34,7 @@ import javax.inject.Inject
 class NiupitangApplication : Application() {
 
     @Inject lateinit var rescheduleAll: RescheduleAllUseCase
+    @Inject lateinit var restoreMuteWindows: RestoreMuteWindowsUseCase
     @Inject lateinit var digestScheduler: DailyDigestScheduler
     @Inject lateinit var notificationFactory: NotificationFactory
     @Inject lateinit var settingsRepository: SettingsRepository
@@ -59,6 +61,7 @@ class NiupitangApplication : Application() {
                     Instant.now().minus(REMINDER_LOG_RETENTION_DAYS, ChronoUnit.DAYS),
                 )
             }
+            runCatching { restoreMuteWindows() }
             runCatching { rescheduleAll() }
             runCatching { digestScheduler.scheduleNext(this@NiupitangApplication) }
             runCatching { RecoveryWorker.schedule(this@NiupitangApplication) }
