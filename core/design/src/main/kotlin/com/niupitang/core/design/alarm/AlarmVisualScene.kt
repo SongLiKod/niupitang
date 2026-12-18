@@ -58,6 +58,19 @@ val AlarmVisualStyle.displayName: String
         AlarmVisualStyle.FROST_CLOCK -> "糖霜时钟"
         AlarmVisualStyle.GUMMY_TRAMPOLINE -> "软糖蹦床"
         AlarmVisualStyle.RETRO_FLIP_CLOCK -> "复古翻页钟"
+        AlarmVisualStyle.ZODIAC_SUGAR -> "十二生肖糖人"
+        AlarmVisualStyle.ZODIAC_RAT -> "生肖糖人 · 鼠"
+        AlarmVisualStyle.ZODIAC_OX -> "生肖糖人 · 牛"
+        AlarmVisualStyle.ZODIAC_TIGER -> "生肖糖人 · 虎"
+        AlarmVisualStyle.ZODIAC_RABBIT -> "生肖糖人 · 兔"
+        AlarmVisualStyle.ZODIAC_DRAGON -> "生肖糖人 · 龙"
+        AlarmVisualStyle.ZODIAC_SNAKE -> "生肖糖人 · 蛇"
+        AlarmVisualStyle.ZODIAC_HORSE -> "生肖糖人 · 马"
+        AlarmVisualStyle.ZODIAC_GOAT -> "生肖糖人 · 羊"
+        AlarmVisualStyle.ZODIAC_MONKEY -> "生肖糖人 · 猴"
+        AlarmVisualStyle.ZODIAC_ROOSTER -> "生肖糖人 · 鸡"
+        AlarmVisualStyle.ZODIAC_DOG -> "生肖糖人 · 狗"
+        AlarmVisualStyle.ZODIAC_PIG -> "生肖糖人 · 猪"
     }
 
 val AlarmVisualStyle.description: String
@@ -74,6 +87,36 @@ val AlarmVisualStyle.description: String
         AlarmVisualStyle.FROST_CLOCK -> "极简糖霜表盘与外圈倒计时，信息清楚"
         AlarmVisualStyle.GUMMY_TRAMPOLINE -> "小糖团在软糖蹦床上弹跳，越催越急"
         AlarmVisualStyle.RETRO_FLIP_CLOCK -> "复古翻页数字钟，带轻微扫描线质感"
+        AlarmVisualStyle.ZODIAC_SUGAR -> "十二个生肖糖人围成居中圆环，轻轻摆动陪伴你"
+        AlarmVisualStyle.ZODIAC_RAT -> "机灵小鼠糖人，抱着糖晶蹦蹦跳跳"
+        AlarmVisualStyle.ZODIAC_OX -> "憨厚小牛糖人，稳稳站在中央给你打气"
+        AlarmVisualStyle.ZODIAC_TIGER -> "威风小虎糖人，额头王字越催越神气"
+        AlarmVisualStyle.ZODIAC_RABBIT -> "长耳兔糖人，伴着弯月轻轻摇晃"
+        AlarmVisualStyle.ZODIAC_DRAGON -> "小青龙糖人，龙须飘动带起云气"
+        AlarmVisualStyle.ZODIAC_SNAKE -> "小蛇糖人，吐着信子盘绕在中央"
+        AlarmVisualStyle.ZODIAC_HORSE -> "小马糖人，鬃毛轻扬原地小跑"
+        AlarmVisualStyle.ZODIAC_GOAT -> "卷角小羊糖人，软绵绵地晃着卷角"
+        AlarmVisualStyle.ZODIAC_MONKEY -> "机灵小猴糖人，大耳朵扇动东张西望"
+        AlarmVisualStyle.ZODIAC_ROOSTER -> "小公鸡糖人，鸡冠抖动迎着晨光"
+        AlarmVisualStyle.ZODIAC_DOG -> "忠诚小狗糖人，垂耳摇晃守着你"
+        AlarmVisualStyle.ZODIAC_PIG -> "圆滚滚小猪糖人，慢悠悠呼吸吐泡泡"
+    }
+
+private val AlarmVisualStyle.singleZodiacIndex: Int?
+    get() = when (this) {
+        AlarmVisualStyle.ZODIAC_RAT -> 0
+        AlarmVisualStyle.ZODIAC_OX -> 1
+        AlarmVisualStyle.ZODIAC_TIGER -> 2
+        AlarmVisualStyle.ZODIAC_RABBIT -> 3
+        AlarmVisualStyle.ZODIAC_DRAGON -> 4
+        AlarmVisualStyle.ZODIAC_SNAKE -> 5
+        AlarmVisualStyle.ZODIAC_HORSE -> 6
+        AlarmVisualStyle.ZODIAC_GOAT -> 7
+        AlarmVisualStyle.ZODIAC_MONKEY -> 8
+        AlarmVisualStyle.ZODIAC_ROOSTER -> 9
+        AlarmVisualStyle.ZODIAC_DOG -> 10
+        AlarmVisualStyle.ZODIAC_PIG -> 11
+        else -> null
     }
 
 val AlarmVisualStyle.recommended: Boolean
@@ -205,6 +248,40 @@ fun AlarmVisualScene(
                 AlarmVisualStyle.RETRO_FLIP_CLOCK ->
                     drawRetroFlipClockScene(
                         colors = colors,
+                        attempt = attempt,
+                        tension = effectiveTension,
+                        phase = phase,
+                        breathe = breathe,
+                        intense = intense,
+                        compact = compact,
+                    )
+
+                AlarmVisualStyle.ZODIAC_SUGAR ->
+                    drawZodiacSugarScene(
+                        colors = colors,
+                        attempt = attempt,
+                        tension = effectiveTension,
+                        phase = phase,
+                        breathe = breathe,
+                        intense = intense,
+                        compact = compact,
+                    )
+
+                AlarmVisualStyle.ZODIAC_RAT,
+                AlarmVisualStyle.ZODIAC_OX,
+                AlarmVisualStyle.ZODIAC_TIGER,
+                AlarmVisualStyle.ZODIAC_RABBIT,
+                AlarmVisualStyle.ZODIAC_DRAGON,
+                AlarmVisualStyle.ZODIAC_SNAKE,
+                AlarmVisualStyle.ZODIAC_HORSE,
+                AlarmVisualStyle.ZODIAC_GOAT,
+                AlarmVisualStyle.ZODIAC_MONKEY,
+                AlarmVisualStyle.ZODIAC_ROOSTER,
+                AlarmVisualStyle.ZODIAC_DOG,
+                AlarmVisualStyle.ZODIAC_PIG ->
+                    drawZodiacCharacterScene(
+                        colors = colors,
+                        zodiacIndex = style.singleZodiacIndex ?: 0,
                         attempt = attempt,
                         tension = effectiveTension,
                         phase = phase,
@@ -1493,6 +1570,1034 @@ private fun DrawScope.drawSevenSegmentDigit(
     drawSegment(Offset(left, top + jointGap), Offset(left, mid - jointGap), mask and 32 != 0)
     drawSegment(Offset(left + jointGap, mid), Offset(right - jointGap, mid), mask and 64 != 0)
 }
+
+private fun DrawScope.drawZodiacSugarScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    breathe: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val accent = if (intense) colors.alert else colors.caramel
+    val highlight = if (intense) colors.caramel else colors.malt
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.42f))
+    val minSide = size.minDimension
+    val ringRadius = minSide * (if (compact) 0.36f else 0.31f)
+    val figureRadius = minSide * (if (compact) 0.050f else 0.039f)
+    val pulse = 0.85f + 0.15f * breathe
+
+    // 居中柔光与双层环轨，保证动画在视觉中心而不是贴着边缘。
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.13f + 0.09f * tension),
+                accent.copy(alpha = 0.04f + 0.03f * tension),
+                Color.Transparent,
+            ),
+            center = center,
+            radius = ringRadius * 1.18f,
+        ),
+        radius = ringRadius * 1.18f,
+        center = center,
+    )
+    drawCircle(
+        color = accent.copy(alpha = 0.10f + 0.07f * tension),
+        radius = ringRadius,
+        center = center,
+        style = Stroke(width = (if (compact) 1.1f else 1.5f).dp.toPx()),
+    )
+    drawCircle(
+        color = highlight.copy(alpha = 0.09f + 0.06f * tension),
+        radius = ringRadius * 0.68f,
+        center = center,
+        style = Stroke(width = (if (compact) 0.9f else 1.2f).dp.toPx()),
+    )
+    // 环轨上的糖霜小点，增加十二等分的节奏感。
+    repeat(12) { i ->
+        val angle = i * TWO_PI / 12f + phase * TWO_PI * 0.08f
+        drawCircle(
+            color = highlight.copy(alpha = 0.20f + 0.10f * tension),
+            radius = minSide * (if (compact) 0.0045f else 0.0035f),
+            center = Offset(
+                center.x + cos(angle) * ringRadius * 0.84f,
+                center.y + sin(angle) * ringRadius * 0.84f,
+            ),
+        )
+    }
+
+    val rotation = sin(phase * TWO_PI).toFloat() * (PI / 12f).toFloat()
+    repeat(12) { index ->
+        val baseAngle = index * TWO_PI / 12f - PI.toFloat() / 2f + rotation
+        val wave = 0.5f + 0.5f * sin(phase * TWO_PI * 2f + index * 0.62f).toFloat()
+        val emphasis = 1f + (0.06f + 0.07f * tension) * wave
+        val r = figureRadius * emphasis
+        val c = Offset(
+            center.x + cos(baseAngle) * ringRadius,
+            center.y + sin(baseAngle) * ringRadius,
+        )
+
+        // 每个糖人背后的柔和光晕，按顺序沿圆环流动。
+        drawCircle(
+            color = accent.copy(alpha = 0.05f + 0.11f * wave),
+            radius = r * 1.75f,
+            center = c,
+        )
+        drawSugarZodiacFigure(
+            index = index,
+            center = c,
+            unit = r * 0.92f,
+            colors = colors,
+            accent = accent,
+            highlight = highlight,
+            phase = phase + index * 0.08f,
+            tension = tension,
+        )
+    }
+
+    // 中心小糖晶，保持视觉重心稳定。
+    val centerPulse = 0.9f + 0.1f * sin(phase * TWO_PI + 0.8f).toFloat()
+    drawCircle(
+        color = highlight.copy(alpha = 0.16f + 0.10f * tension),
+        radius = figureRadius * 0.85f * centerPulse,
+        center = center,
+    )
+    drawCircle(
+        color = accent.copy(alpha = 0.32f),
+        radius = figureRadius * 0.42f * centerPulse,
+        center = center,
+    )
+    if (attempt >= 3) {
+        repeat(if (compact) 4 else 8) { i ->
+            val angle = phase * TWO_PI + i * TWO_PI / (if (compact) 4 else 8)
+            drawCircle(
+                color = accent.copy(alpha = 0.18f + 0.12f * tension),
+                radius = minSide * 0.0035f,
+                center = Offset(
+                    center.x + cos(angle) * ringRadius * 0.30f,
+                    center.y + sin(angle) * ringRadius * 0.30f,
+                ),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawZodiacCharacterScene(
+    colors: SugarColors,
+    zodiacIndex: Int,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    breathe: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val accent = if (intense) colors.alert else colors.caramel
+    val highlight = if (intense) colors.caramel else colors.malt
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.47f else 0.42f))
+    val r = minSide * (if (compact) 0.205f else 0.19f)
+    val wave = 0.5f + 0.5f * sin(phase * TWO_PI + zodiacIndex * 0.7f).toFloat()
+    val bob = sin(phase * TWO_PI + zodiacIndex * 0.85f).toFloat() * r * (0.07f + 0.04f * tension)
+    val figureCenter = Offset(center.x, center.y + bob)
+    val tilt = sin(phase * TWO_PI + zodiacIndex * 1.1f).toFloat() * (2.2f + 1.8f * tension)
+
+    // 居中柔光、呼吸圆环与环绕光点。
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                accent.copy(alpha = 0.15f + 0.09f * tension),
+                accent.copy(alpha = 0.04f + 0.03f * tension),
+                Color.Transparent,
+            ),
+            center = center,
+            radius = r * 2.6f,
+        ),
+        radius = r * 2.6f,
+        center = center,
+    )
+    drawCircle(
+        color = accent.copy(alpha = 0.13f + 0.08f * tension),
+        radius = r * (1.68f + 0.07f * wave),
+        center = center,
+        style = Stroke(width = (if (compact) 1.1f else 1.6f).dp.toPx()),
+    )
+    drawCircle(
+        color = highlight.copy(alpha = 0.10f + 0.06f * tension),
+        radius = r * (1.92f + 0.05f * (1f - wave)),
+        center = center,
+        style = Stroke(width = (if (compact) 0.8f else 1.1f).dp.toPx()),
+    )
+    val orbitCount = if (compact) 6 else 10
+    repeat(orbitCount) { i ->
+        val angle = phase * TWO_PI + i * TWO_PI / orbitCount
+        val orbit = r * (1.80f + 0.12f * sin(phase * TWO_PI * 2f + i).toFloat())
+        drawCircle(
+            color = if (i % 2 == 0) highlight.copy(alpha = 0.26f + 0.14f * tension)
+            else accent.copy(alpha = 0.20f + 0.12f * tension),
+            radius = minSide * (if (compact) 0.0045f else 0.0035f),
+            center = Offset(center.x + cos(angle) * orbit, center.y + sin(angle) * orbit * 0.78f),
+        )
+    }
+
+    drawZodiacMotif(
+        colors = colors,
+        index = zodiacIndex,
+        center = center,
+        radius = r,
+        accent = accent,
+        highlight = highlight,
+        phase = phase,
+        tension = tension,
+        compact = compact,
+    )
+
+    // 地面投影，随弹跳幅度缩放。
+    val shadowScale = 1f - 0.16f * abs(bob / (r * 0.11f)).coerceAtMost(1f)
+    drawOval(
+        color = colors.shadow.copy(alpha = 0.10f + 0.04f * tension),
+        topLeft = Offset(center.x - r * 0.62f * shadowScale, center.y + r * 1.04f),
+        size = Size(r * 1.24f * shadowScale, r * 0.24f),
+    )
+
+    val figureUnit = r * 0.88f
+    rotate(degrees = tilt, pivot = figureCenter) {
+        drawCircle(
+            color = accent.copy(alpha = 0.06f + 0.10f * wave),
+            radius = r * 1.48f,
+            center = figureCenter,
+        )
+        drawSugarZodiacFigure(
+            index = zodiacIndex,
+            center = figureCenter,
+            unit = figureUnit,
+            colors = colors,
+            accent = accent,
+            highlight = highlight,
+            phase = phase + zodiacIndex * 0.07f,
+            tension = tension,
+        )
+    }
+
+    if (attempt >= 3) {
+        repeat(if (compact) 4 else 8) { i ->
+            val angle = phase * TWO_PI + i * TWO_PI / (if (compact) 4 else 8)
+            drawCircle(
+                color = accent.copy(alpha = 0.18f + 0.12f * tension),
+                radius = minSide * 0.0035f,
+                center = Offset(
+                    center.x + cos(angle) * r * 0.62f,
+                    center.y + sin(angle) * r * 0.62f,
+                ),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawZodiacMotif(
+    colors: SugarColors,
+    index: Int,
+    center: Offset,
+    radius: Float,
+    accent: Color,
+    highlight: Color,
+    phase: Float,
+    tension: Float,
+    compact: Boolean,
+) {
+    val r = radius
+    val stroke = (if (compact) 1.3f else 1.8f).dp.toPx()
+    val sway = sin(phase * TWO_PI).toFloat()
+    when (index) {
+        0 -> { // 鼠：旋转的奶酪小块
+            repeat(if (compact) 3 else 5) { i ->
+                val angle = phase * TWO_PI + i * 1.26f
+                val distance = r * (1.68f + 0.10f * (i % 2))
+                val p = Offset(
+                    center.x + cos(angle) * distance,
+                    center.y + sin(angle) * distance * 0.78f,
+                )
+                val path = Path().apply {
+                    moveTo(p.x - r * 0.12f, p.y + r * 0.10f)
+                    lineTo(p.x + r * 0.12f, p.y + r * 0.10f)
+                    lineTo(p.x + r * 0.02f, p.y - r * 0.12f)
+                    close()
+                }
+                drawPath(path = path, color = highlight.copy(alpha = 0.24f + 0.12f * tension))
+                drawCircle(
+                    color = colors.bg.copy(alpha = 0.58f),
+                    radius = r * 0.028f,
+                    center = Offset(p.x - r * 0.03f, p.y + r * 0.01f),
+                )
+            }
+        }
+        1 -> { // 牛：左右摇摆的草叶
+            for (side in listOf(-1f, 1f)) {
+                repeat(3) { i ->
+                    val baseX = center.x + side * r * (1.18f + 0.24f * i)
+                    val baseY = center.y + r * 1.02f
+                    val leafSway = sin(phase * TWO_PI + i * 0.8f).toFloat() * r * 0.10f
+                    val path = Path().apply {
+                        moveTo(baseX, baseY)
+                        cubicTo(
+                            baseX + leafSway,
+                            baseY - r * 0.30f,
+                            baseX + leafSway + side * r * 0.08f,
+                            baseY - r * 0.52f,
+                            baseX + side * r * 0.12f + leafSway,
+                            baseY - r * 0.72f,
+                        )
+                    }
+                    drawPath(
+                        path = path,
+                        color = accent.copy(alpha = 0.22f + 0.10f * tension),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
+        2 -> { // 虎：两侧呼啸风纹
+            for (side in listOf(-1f, 1f)) {
+                repeat(3) { i ->
+                    val y = center.y + r * (i - 1) * 0.34f +
+                        sin(phase * TWO_PI + i).toFloat() * r * 0.04f
+                    val startX = center.x + side * r * (1.28f + 0.10f * sway)
+                    drawLine(
+                        color = accent.copy(alpha = 0.18f + 0.12f * tension),
+                        start = Offset(startX, y),
+                        end = Offset(startX + side * r * 0.55f, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+        }
+        3 -> { // 兔：弯月与碎星
+            val moonCenter = Offset(center.x + r * 1.50f, center.y - r * 0.90f)
+            drawArc(
+                color = highlight.copy(alpha = 0.42f + 0.16f * tension),
+                startAngle = 40f + sway * 12f,
+                sweepAngle = 260f,
+                useCenter = false,
+                topLeft = Offset(moonCenter.x - r * 0.22f, moonCenter.y - r * 0.22f),
+                size = Size(r * 0.44f, r * 0.44f),
+                style = Stroke(width = stroke * 1.4f, cap = StrokeCap.Round),
+            )
+            repeat(if (compact) 3 else 5) { i ->
+                val angle = phase * TWO_PI + i * 1.3f
+                val twinkle = 0.5f + 0.5f * sin(phase * TWO_PI * 2f + i).toFloat()
+                drawCircle(
+                    color = highlight.copy(alpha = 0.18f + 0.30f * twinkle),
+                    radius = r * 0.035f,
+                    center = Offset(
+                        center.x + cos(angle) * r * 1.78f,
+                        center.y + sin(angle) * r * 1.20f,
+                    ),
+                )
+            }
+        }
+        4 -> { // 龙：两侧云气
+            for (side in listOf(-1f, 1f)) {
+                val cloudY = center.y + r * 0.28f *
+                    sin(phase * TWO_PI + if (side < 0f) 0f else 1.7f).toFloat()
+                val cloudX = center.x + side * r * 1.45f
+                drawCircle(
+                    color = highlight.copy(alpha = 0.16f + 0.08f * tension),
+                    radius = r * 0.24f,
+                    center = Offset(cloudX, cloudY),
+                )
+                drawCircle(
+                    color = highlight.copy(alpha = 0.12f + 0.08f * tension),
+                    radius = r * 0.17f,
+                    center = Offset(cloudX + side * r * 0.20f, cloudY + r * 0.05f),
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.11f + 0.07f * tension),
+                    radius = r * 0.14f,
+                    center = Offset(cloudX - side * r * 0.18f, cloudY + r * 0.06f),
+                )
+            }
+        }
+        5 -> { // 蛇：流动波浪
+            repeat(3) { row ->
+                val y = center.y + r * (1.20f + row * 0.22f)
+                val path = Path()
+                val steps = if (compact) 10 else 16
+                for (step in 0..steps) {
+                    val t = step.toFloat() / steps
+                    val x = center.x - r * 1.62f + r * 3.24f * t
+                    val yy = y + sin(t * TWO_PI * 2f + phase * TWO_PI + row).toFloat() * r * 0.07f
+                    if (step == 0) path.moveTo(x, yy) else path.lineTo(x, yy)
+                }
+                drawPath(
+                    path = path,
+                    color = accent.copy(alpha = 0.16f + 0.10f * tension),
+                    style = Stroke(
+                        width = (if (compact) 1.1f else 1.5f).dp.toPx(),
+                        cap = StrokeCap.Round,
+                    ),
+                )
+            }
+        }
+        6 -> { // 马：速度线与尘土
+            for (side in listOf(-1f, 1f)) {
+                repeat(3) { i ->
+                    val y = center.y + r * (i - 1) * 0.28f
+                    val dash = ((phase * 2f + i * 0.3f) % 1f)
+                    val endX = center.x + side * (r * 1.30f + r * 0.32f * dash)
+                    drawLine(
+                        color = accent.copy(alpha = 0.16f + 0.10f * tension),
+                        start = Offset(center.x + side * r * 1.25f, y),
+                        end = Offset(endX, y),
+                        strokeWidth = (if (compact) 1.2f else 1.6f).dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            repeat(3) { i ->
+                val angle = phase * TWO_PI + i * 2.1f
+                val puff = 0.7f + 0.3f * sin(angle).toFloat()
+                drawCircle(
+                    color = highlight.copy(alpha = 0.18f + 0.08f * tension),
+                    radius = r * 0.10f * puff,
+                    center = Offset(
+                        center.x + cos(angle) * r * 1.55f,
+                        center.y + r * 0.62f + sin(angle) * r * 0.15f,
+                    ),
+                )
+            }
+        }
+        7 -> { // 羊：云朵与草点
+            for (side in listOf(-1f, 1f)) {
+                val cx = center.x + side * r * 1.48f
+                val cy = center.y - r * 0.55f
+                drawCircle(
+                    color = highlight.copy(alpha = 0.16f + 0.08f * tension),
+                    radius = r * 0.20f,
+                    center = Offset(cx, cy),
+                )
+                drawCircle(
+                    color = highlight.copy(alpha = 0.12f + 0.08f * tension),
+                    radius = r * 0.15f,
+                    center = Offset(cx + r * 0.15f, cy + r * 0.04f),
+                )
+            }
+            repeat(if (compact) 4 else 8) { i ->
+                val angle = phase * TWO_PI + i * 0.8f
+                drawCircle(
+                    color = accent.copy(alpha = 0.14f + 0.10f * tension),
+                    radius = r * 0.035f,
+                    center = Offset(
+                        center.x + cos(angle) * r * 1.62f,
+                        center.y + r * 0.98f + sin(angle) * r * 0.12f,
+                    ),
+                )
+            }
+        }
+        8 -> { // 猴：环绕星星
+            val count = if (compact) 4 else 6
+            repeat(count) { i ->
+                val angle = phase * TWO_PI + i * TWO_PI / count
+                drawFrostSparkle(
+                    center = Offset(
+                        center.x + cos(angle) * r * 1.68f,
+                        center.y + sin(angle) * r * 1.14f,
+                    ),
+                    radius = r * 0.09f,
+                    color = highlight.copy(alpha = 0.22f + 0.14f * tension),
+                    strokeWidth = (if (compact) 1f else 1.3f).dp.toPx(),
+                )
+            }
+        }
+        9 -> { // 鸡：晨光射线
+            val count = if (compact) 8 else 12
+            repeat(count) { i ->
+                val angle = i * TWO_PI / count + phase * TWO_PI * 0.05f
+                val innerR = r * 1.46f
+                val outerR = r * (1.78f + 0.12f * sin(phase * TWO_PI + i).toFloat())
+                drawLine(
+                    color = highlight.copy(alpha = 0.16f + 0.10f * tension),
+                    start = Offset(center.x + cos(angle) * innerR, center.y + sin(angle) * innerR),
+                    end = Offset(center.x + cos(angle) * outerR, center.y + sin(angle) * outerR),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+        10 -> { // 狗：环绕爪印
+            val count = if (compact) 3 else 5
+            repeat(count) { i ->
+                val angle = phase * TWO_PI + i * TWO_PI / count
+                val p = Offset(
+                    center.x + cos(angle) * r * 1.70f,
+                    center.y + sin(angle) * r * 1.16f,
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.14f + 0.10f * tension),
+                    radius = r * 0.06f,
+                    center = p,
+                )
+                repeat(3) { toe ->
+                    val toeAngle = toe * TWO_PI / 3f + i
+                    drawCircle(
+                        color = accent.copy(alpha = 0.12f + 0.08f * tension),
+                        radius = r * 0.028f,
+                        center = Offset(
+                            p.x + cos(toeAngle) * r * 0.09f,
+                            p.y + sin(toeAngle) * r * 0.09f,
+                        ),
+                    )
+                }
+            }
+        }
+        11 -> { // 猪：向上漂浮的泡泡
+            val count = if (compact) 4 else 7
+            repeat(count) { i ->
+                val progress = (phase + i * 0.17f) % 1f
+                val x = center.x +
+                    sin(phase * TWO_PI * 2f + i * 1.4f).toFloat() * r * 1.35f
+                val y = center.y + r * 1.20f - progress * r * 2.10f
+                val bubbleRadius = r * 0.07f * (0.7f + 0.5f * (i % 2))
+                drawCircle(
+                    color = highlight.copy(alpha = (1f - progress) * (0.26f + 0.12f * tension)),
+                    radius = bubbleRadius,
+                    center = Offset(x, y),
+                    style = Stroke(
+                        width = (if (compact) 1.1f else 1.5f).dp.toPx(),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawSugarZodiacFigure(
+    index: Int,
+    center: Offset,
+    unit: Float,
+    colors: SugarColors,
+    accent: Color,
+    highlight: Color,
+    phase: Float,
+    tension: Float,
+) {
+    val u = unit
+    val amber = colors.caramel.copy(alpha = 0.78f + 0.10f * tension)
+    val amberLight = colors.malt.copy(alpha = 0.86f)
+    val deep = colors.caramelDeep.copy(alpha = 0.95f)
+    val outlineWidth = maxOf(1.15f, u * 0.092f)
+    val dark = Color(0xFF2A1A0D)
+    val wobble = sin(phase * TWO_PI).toFloat()
+
+    fun pt(x: Float, y: Float) = Offset(center.x + x * u, center.y + y * u)
+    fun fillOval(
+        cx: Float,
+        cy: Float,
+        w: Float,
+        h: Float,
+        color: Color = amber,
+        outline: Boolean = true,
+    ) {
+        val topLeft = Offset(center.x + (cx - w / 2f) * u, center.y + (cy - h / 2f) * u)
+        val size = Size(w * u, h * u)
+        drawOval(color = color, topLeft = topLeft, size = size)
+        if (outline) {
+            drawOval(
+                color = deep,
+                topLeft = topLeft,
+                size = size,
+                style = Stroke(width = outlineWidth),
+            )
+        }
+    }
+    fun fillCircle(cx: Float, cy: Float, r: Float, color: Color = amber, outline: Boolean = true) {
+        val c = pt(cx, cy)
+        drawCircle(color = color, radius = r * u, center = c)
+        if (outline) {
+            drawCircle(color = deep, radius = r * u, center = c, style = Stroke(width = outlineWidth))
+        }
+    }
+    fun gloss(cx: Float, cy: Float, w: Float, h: Float) {
+        drawOval(
+            color = Color.White.copy(alpha = 0.28f),
+            topLeft = Offset(center.x + (cx - w / 2f) * u, center.y + (cy - h / 2f) * u),
+            size = Size(w * u, h * u),
+        )
+    }
+    fun strokePath(path: Path, width: Float, color: Color = amber) {
+        drawPath(
+            path = path,
+            color = deep,
+            style = Stroke(
+                width = width * u + outlineWidth * 2f,
+                cap = StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(
+                width = width * u,
+                cap = StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+        drawPath(
+            path = path,
+            color = Color.White.copy(alpha = 0.22f),
+            style = Stroke(
+                width = maxOf(1f, width * u * 0.28f),
+                cap = StrokeCap.Round,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+    }
+    fun curveSegment(
+        path: Path,
+        c1x: Float,
+        c1y: Float,
+        c2x: Float,
+        c2y: Float,
+        ex: Float,
+        ey: Float,
+    ) {
+        val a = pt(c1x, c1y)
+        val b = pt(c2x, c2y)
+        val e = pt(ex, ey)
+        path.cubicTo(a.x, a.y, b.x, b.y, e.x, e.y)
+    }
+    fun curve(
+        x0: Float,
+        y0: Float,
+        c1x: Float,
+        c1y: Float,
+        c2x: Float,
+        c2y: Float,
+        x1: Float,
+        y1: Float,
+        width: Float = 0.10f,
+        color: Color = amber,
+    ) {
+        val s = pt(x0, y0)
+        val path = Path().apply {
+            moveTo(s.x, s.y)
+            curveSegment(this, c1x, c1y, c2x, c2y, x1, y1)
+        }
+        strokePath(path, width, color)
+    }
+    fun limb(
+        x0: Float,
+        y0: Float,
+        x1: Float,
+        y1: Float,
+        width: Float = 0.13f,
+        color: Color = amber,
+    ) {
+        val a = pt(x0, y0)
+        val b = pt(x1, y1)
+        drawLine(
+            color = deep,
+            start = a,
+            end = b,
+            strokeWidth = width * u + outlineWidth * 2f,
+            cap = StrokeCap.Round,
+        )
+        drawLine(color = color, start = a, end = b, strokeWidth = width * u, cap = StrokeCap.Round)
+    }
+    fun tri(
+        x1: Float,
+        y1: Float,
+        x2: Float,
+        y2: Float,
+        x3: Float,
+        y3: Float,
+        color: Color = amber,
+    ) {
+        val a = pt(x1, y1)
+        val b = pt(x2, y2)
+        val c = pt(x3, y3)
+        val path = Path().apply {
+            moveTo(a.x, a.y)
+            lineTo(b.x, b.y)
+            lineTo(c.x, c.y)
+            close()
+        }
+        drawPath(path = path, color = color)
+        drawPath(
+            path = path,
+            color = deep,
+            style = Stroke(
+                width = outlineWidth,
+                join = androidx.compose.ui.graphics.StrokeJoin.Round,
+            ),
+        )
+    }
+    fun eye(x: Float, y: Float) {
+        val c = pt(x, y)
+        drawCircle(color = dark, radius = u * 0.052f, center = c)
+        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = u * 0.016f, center = pt(x - 0.016f, y - 0.018f))
+    }
+    fun hoof(x: Float, y: Float) {
+        fillOval(x, y, 0.22f, 0.12f, deep.copy(alpha = 0.88f))
+    }
+
+    when (index) {
+        0 -> { // 鼠：圆耳、尖嘴、长尾
+            curve(-0.55f, 0.30f, -0.95f, 0.48f, -1.18f, 0.05f, -1.00f, -0.12f, width = 0.085f)
+            fillOval(-0.28f, 0.64f, 0.34f, 0.18f)
+            fillOval(0.20f, 0.64f, 0.34f, 0.18f)
+            fillOval(-0.14f, 0.22f, 1.05f, 0.80f)
+            fillOval(0.42f, 0.00f, 0.74f, 0.62f)
+            fillOval(0.86f, 0.11f, 0.42f, 0.30f)
+            fillCircle(0.26f, -0.34f, 0.25f)
+            fillCircle(0.64f, -0.36f, 0.25f)
+            drawCircle(color = lighten(highlight), radius = u * 0.12f, center = pt(0.24f, -0.35f))
+            drawCircle(color = lighten(highlight), radius = u * 0.12f, center = pt(0.62f, -0.37f))
+            eye(0.48f, -0.08f)
+            fillCircle(1.02f, 0.08f, 0.05f, dark, outline = false)
+            drawLine(deep, pt(0.96f, 0.12f), pt(1.18f, 0.02f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.96f, 0.15f), pt(1.17f, 0.15f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.96f, 0.18f), pt(1.15f, 0.26f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            gloss(-0.22f, 0.06f, 0.42f, 0.14f)
+        }
+        1 -> { // 牛：弯角、大鼻、壮实四肢
+            curve(-0.78f, 0.10f, -1.02f, 0.20f, -1.10f, 0.42f, -0.98f, 0.50f, width = 0.08f)
+            fillCircle(-0.96f, 0.54f, 0.08f)
+            fillOval(-0.52f, 0.58f, 0.24f, 0.42f)
+            fillOval(-0.26f, 0.58f, 0.24f, 0.42f)
+            fillOval(0.22f, 0.58f, 0.24f, 0.42f)
+            fillOval(0.47f, 0.58f, 0.24f, 0.42f)
+            hoof(-0.52f, 0.79f)
+            hoof(-0.26f, 0.79f)
+            hoof(0.22f, 0.79f)
+            hoof(0.47f, 0.79f)
+            fillOval(-0.10f, 0.14f, 1.38f, 0.86f)
+            fillOval(0.58f, -0.15f, 0.76f, 0.68f)
+            fillOval(0.92f, 0.02f, 0.44f, 0.34f, amberLight)
+            drawCircle(dark, u * 0.04f, pt(0.86f, 0.02f))
+            drawCircle(dark, u * 0.04f, pt(1.00f, 0.02f))
+            curve(0.47f, -0.44f, 0.38f, -0.78f, 0.60f, -0.90f, 0.80f, -0.72f, width = 0.085f, color = amberLight)
+            curve(0.62f, -0.40f, 0.58f, -0.68f, 0.78f, -0.76f, 0.90f, -0.62f, width = 0.07f, color = amberLight)
+            fillOval(0.27f, -0.33f, 0.26f, 0.16f)
+            eye(0.72f, -0.20f)
+            drawCircle(deep, u * 0.11f, pt(0.96f, 0.11f), style = Stroke(width = outlineWidth * 0.75f))
+            gloss(-0.20f, 0.00f, 0.50f, 0.15f)
+        }
+        2 -> { // 虎：虎纹、圆耳、长尾
+            curve(-0.72f, 0.14f, -1.02f, 0.08f, -1.12f, -0.20f, -0.94f, -0.40f, width = 0.09f)
+            fillOval(-0.52f, 0.58f, 0.24f, 0.40f)
+            fillOval(-0.24f, 0.58f, 0.24f, 0.40f)
+            fillOval(0.22f, 0.58f, 0.24f, 0.40f)
+            fillOval(0.45f, 0.58f, 0.24f, 0.40f)
+            fillOval(-0.10f, 0.16f, 1.36f, 0.82f)
+            fillCircle(0.58f, -0.12f, 0.42f)
+            fillCircle(0.33f, -0.48f, 0.20f)
+            fillCircle(0.80f, -0.48f, 0.20f)
+            fillOval(0.84f, 0.05f, 0.38f, 0.26f, amberLight)
+            fillCircle(0.98f, 0.00f, 0.055f, dark, outline = false)
+            eye(0.68f, -0.18f)
+            // 身体虎纹
+            for (i in 0..3) {
+                val x = -0.52f + i * 0.25f
+                drawLine(
+                    deep,
+                    pt(x, -0.10f + (i % 2) * 0.06f),
+                    pt(x - 0.08f, 0.30f),
+                    strokeWidth = outlineWidth * 0.9f,
+                    cap = StrokeCap.Round,
+                )
+            }
+            // 额头与脸颊虎纹
+            drawLine(deep, pt(0.42f, -0.40f), pt(0.72f, -0.40f), strokeWidth = outlineWidth * 0.75f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.46f, -0.29f), pt(0.68f, -0.29f), strokeWidth = outlineWidth * 0.75f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.42f, -0.18f), pt(0.52f, -0.18f), strokeWidth = outlineWidth * 0.75f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.78f, -0.20f), pt(0.88f, -0.20f), strokeWidth = outlineWidth * 0.75f, cap = StrokeCap.Round)
+            gloss(-0.16f, 0.02f, 0.46f, 0.14f)
+        }
+        3 -> { // 兔：长耳朵、圆尾巴、短前爪
+            fillCircle(-0.78f, 0.28f, 0.20f, amberLight)
+            fillOval(-0.28f, 0.66f, 0.48f, 0.20f)
+            fillOval(0.28f, 0.66f, 0.30f, 0.18f)
+            fillOval(-0.05f, 0.28f, 1.16f, 0.86f)
+            fillCircle(0.48f, -0.10f, 0.40f)
+            for (sign in listOf(-1f, 1f)) {
+                fillOval(0.42f + sign * 0.24f, -0.72f, 0.23f, 0.86f)
+                fillOval(0.42f + sign * 0.24f, -0.76f, 0.10f, 0.60f, highlight.copy(alpha = 0.55f), outline = false)
+            }
+            eye(0.58f, -0.16f)
+            fillCircle(0.82f, -0.04f, 0.05f, dark, outline = false)
+            drawLine(deep, pt(0.86f, 0.02f), pt(1.10f, 0.10f), strokeWidth = outlineWidth * 0.65f, cap = StrokeCap.Round)
+            drawLine(deep, pt(1.06f, 0.00f), pt(1.12f, -0.08f), strokeWidth = outlineWidth * 0.65f, cap = StrokeCap.Round)
+            drawLine(deep, pt(1.06f, 0.06f), pt(1.14f, 0.18f), strokeWidth = outlineWidth * 0.65f, cap = StrokeCap.Round)
+            gloss(-0.18f, 0.12f, 0.42f, 0.15f)
+        }
+        4 -> { // 龙：S 形龙身、龙角、龙须
+            val x0 = pt(-1.00f, 0.46f)
+            val bodyPath = Path().apply {
+                moveTo(x0.x, x0.y)
+                curveSegment(this, -0.72f, -0.20f, -0.28f, -0.32f, -0.05f, 0.16f)
+                curveSegment(this, 0.14f, 0.54f, 0.52f, 0.56f, 0.58f, 0.18f)
+                curveSegment(this, 0.62f, -0.12f, 0.42f, -0.34f, 0.60f, -0.44f)
+            }
+            strokePath(bodyPath, 0.28f)
+            // 背鳍
+            tri(-0.62f, -0.10f, -0.48f, -0.36f, -0.38f, -0.14f, amberLight)
+            tri(-0.16f, 0.12f, 0.00f, -0.12f, 0.08f, 0.20f, amberLight)
+            tri(0.36f, 0.44f, 0.50f, 0.18f, 0.54f, 0.48f, amberLight)
+            // 四肢与爪
+            limb(-0.26f, 0.30f, -0.40f, 0.66f, width = 0.11f)
+            limb(-0.40f, 0.66f, -0.54f, 0.72f, width = 0.07f)
+            limb(-0.38f, 0.66f, -0.32f, 0.78f, width = 0.07f)
+            limb(0.34f, 0.38f, 0.26f, 0.72f, width = 0.11f)
+            limb(0.26f, 0.72f, 0.12f, 0.78f, width = 0.07f)
+            limb(0.26f, 0.72f, 0.38f, 0.82f, width = 0.07f)
+            // 龙头
+            fillCircle(0.66f, -0.48f, 0.30f)
+            fillOval(0.99f, -0.43f, 0.42f, 0.25f)
+            curve(0.57f, -0.68f, 0.52f, -0.86f, 0.40f, -0.94f, 0.33f, -0.90f, width = 0.075f, color = amberLight)
+            curve(0.68f, -0.66f, 0.68f, -0.86f, 0.78f, -0.94f, 0.86f, -0.88f, width = 0.075f, color = amberLight)
+            curve(1.04f, -0.42f, 1.18f, -0.34f, 1.24f, -0.46f, 1.20f, -0.58f, width = 0.045f, color = amberLight)
+            curve(1.04f, -0.38f, 1.18f, -0.30f, 1.24f, -0.18f, 1.16f, -0.10f, width = 0.045f, color = amberLight)
+            eye(0.76f, -0.52f)
+            // 龙身鳞片/高光
+            repeat(4) { i ->
+                val t = 0.25f + i * 0.14f
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.18f),
+                    radius = u * 0.055f,
+                    center = Offset(
+                        center.x + (-0.80f + t * 1.20f) * u,
+                        center.y + (0.05f - sin(t * 4.2f) * 0.25f * wobble) * u,
+                    ),
+                )
+            }
+            gloss(-0.28f, -0.18f, 0.24f, 0.10f)
+        }
+        5 -> { // 蛇：盘绕蛇身、吐信
+            val s0 = pt(-1.02f, 0.44f)
+            val bodyPath = Path().apply {
+                moveTo(s0.x, s0.y)
+                curveSegment(this, -0.78f, 0.72f, -0.34f, 0.66f, -0.26f, 0.34f)
+                curveSegment(this, -0.18f, 0.02f, -0.60f, -0.02f, -0.64f, 0.26f)
+                curveSegment(this, -0.68f, 0.52f, -0.28f, 0.56f, -0.02f, 0.36f)
+                curveSegment(this, 0.28f, 0.14f, 0.20f, -0.30f, 0.48f, -0.46f)
+            }
+            strokePath(bodyPath, 0.23f)
+            // 背部浅色花纹
+            repeat(5) { i ->
+                val px = -0.78f + i * 0.24f
+                val py = 0.52f - i * 0.05f
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.18f),
+                    radius = u * 0.05f,
+                    center = pt(px, py + sin(phase * TWO_PI + i).toFloat() * 0.02f),
+                )
+            }
+            fillOval(0.64f, -0.50f, 0.54f, 0.36f)
+            eye(0.76f, -0.54f)
+            fillCircle(0.84f, -0.54f, 0.032f, dark, outline = false)
+            // 信子
+            val tongue = Path().apply {
+                val a = pt(0.90f, -0.45f)
+                moveTo(a.x, a.y)
+                val b = pt(1.10f, -0.38f)
+                lineTo(b.x, b.y)
+            }
+            drawPath(
+                path = tongue,
+                color = accent.copy(alpha = 0.85f),
+                style = Stroke(width = maxOf(1.1f, u * 0.035f), cap = StrokeCap.Round),
+            )
+            drawLine(
+                accent.copy(alpha = 0.85f),
+                pt(1.10f, -0.38f),
+                pt(1.19f, -0.47f),
+                strokeWidth = maxOf(1f, u * 0.03f),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                accent.copy(alpha = 0.85f),
+                pt(1.10f, -0.38f),
+                pt(1.19f, -0.29f),
+                strokeWidth = maxOf(1f, u * 0.03f),
+                cap = StrokeCap.Round,
+            )
+            gloss(-0.48f, 0.08f, 0.22f, 0.10f)
+        }
+        6 -> { // 马：鬃毛、长腿、飘尾
+            repeat(3) { i ->
+                curve(
+                    -0.72f, 0.06f + i * 0.05f,
+                    -1.02f, 0.08f + i * 0.06f,
+                    -1.16f, 0.34f + i * 0.05f,
+                    -0.98f, 0.52f + i * 0.02f,
+                    width = 0.075f,
+                    color = if (i == 1) amberLight else amber,
+                )
+            }
+            limb(-0.46f, 0.45f, -0.50f, 0.82f, width = 0.13f)
+            limb(-0.24f, 0.45f, -0.22f, 0.80f, width = 0.13f)
+            limb(0.22f, 0.45f, 0.20f, 0.82f, width = 0.13f)
+            limb(0.42f, 0.45f, 0.46f, 0.80f, width = 0.13f)
+            hoof(-0.50f, 0.84f)
+            hoof(-0.22f, 0.82f)
+            hoof(0.20f, 0.84f)
+            hoof(0.46f, 0.82f)
+            fillOval(-0.08f, 0.18f, 1.30f, 0.78f)
+            limb(0.44f, 0.14f, 0.68f, -0.30f, width = 0.30f)
+            fillOval(0.84f, -0.42f, 0.58f, 0.36f)
+            fillOval(1.08f, -0.36f, 0.24f, 0.22f, amberLight)
+            tri(0.68f, -0.58f, 0.72f, -0.76f, 0.80f, -0.58f, amberLight)
+            tri(0.82f, -0.57f, 0.90f, -0.74f, 0.94f, -0.54f, amberLight)
+            // 鬃毛
+            repeat(4) { i ->
+                drawLine(
+                    deep,
+                    pt(0.46f + i * 0.045f, -0.06f - i * 0.10f),
+                    pt(0.32f + i * 0.04f, -0.30f - i * 0.08f),
+                    strokeWidth = outlineWidth * 0.9f,
+                    cap = StrokeCap.Round,
+                )
+            }
+            eye(0.88f, -0.45f)
+            drawCircle(dark, u * 0.032f, pt(1.14f, -0.37f))
+            gloss(-0.16f, 0.02f, 0.48f, 0.15f)
+        }
+        7 -> { // 羊：卷角、蓬松羊毛、小胡须
+            fillCircle(-0.76f, 0.20f, 0.16f, amberLight)
+            limb(-0.42f, 0.55f, -0.44f, 0.78f, width = 0.11f)
+            limb(-0.18f, 0.55f, -0.16f, 0.78f, width = 0.11f)
+            limb(0.22f, 0.55f, 0.20f, 0.78f, width = 0.11f)
+            limb(0.40f, 0.55f, 0.43f, 0.78f, width = 0.11f)
+            hoof(-0.44f, 0.80f)
+            hoof(-0.16f, 0.80f)
+            hoof(0.20f, 0.80f)
+            hoof(0.43f, 0.80f)
+            fillOval(-0.08f, 0.22f, 1.25f, 0.86f)
+            // 羊毛卷纹
+            val curls = listOf(-0.42f to 0.06f, -0.08f to 0.02f, -0.44f to 0.38f, -0.10f to 0.42f, 0.18f to 0.22f)
+            curls.forEachIndexed { i, (cx, cy) ->
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.20f),
+                    radius = u * 0.14f,
+                    center = pt(cx, cy),
+                    style = Stroke(width = outlineWidth * 0.55f),
+                )
+                drawCircle(
+                    color = deep.copy(alpha = 0.35f),
+                    radius = u * 0.075f,
+                    center = pt(cx + 0.02f, cy + 0.01f),
+                    style = Stroke(width = outlineWidth * 0.4f),
+                )
+            }
+            fillOval(0.58f, -0.10f, 0.64f, 0.56f)
+            // 卷角
+            curve(0.46f, -0.34f, 0.22f, -0.64f, 0.28f, -0.92f, 0.48f, -0.78f, width = 0.09f, color = amberLight)
+            curve(0.48f, -0.78f, 0.58f, -0.70f, 0.44f, -0.60f, 0.38f, -0.68f, width = 0.075f, color = amberLight)
+            curve(0.72f, -0.36f, 0.72f, -0.66f, 0.86f, -0.82f, 0.90f, -0.64f, width = 0.08f, color = amberLight)
+            fillOval(0.24f, -0.12f, 0.22f, 0.14f)
+            eye(0.68f, -0.15f)
+            fillCircle(0.82f, -0.02f, 0.04f, dark, outline = false)
+            tri(0.74f, 0.18f, 0.84f, 0.18f, 0.80f, 0.36f, amberLight)
+            gloss(-0.18f, 0.10f, 0.40f, 0.14f)
+        }
+        8 -> { // 猴：长尾、圆耳、手捧桃子
+            curve(-0.48f, 0.28f, -0.82f, 0.40f, -1.12f, 0.16f, -1.02f, -0.12f, width = 0.095f)
+            curve(-1.02f, -0.12f, -0.96f, -0.30f, -0.80f, -0.16f, -0.90f, 0.00f, width = 0.075f)
+            fillOval(-0.22f, 0.72f, 0.30f, 0.20f)
+            fillOval(0.10f, 0.72f, 0.30f, 0.20f)
+            fillOval(-0.05f, 0.26f, 0.88f, 0.96f)
+            limb(-0.24f, 0.08f, -0.48f, 0.30f, width = 0.11f)
+            curve(0.18f, 0.08f, 0.38f, 0.02f, 0.54f, 0.14f, 0.56f, 0.26f, width = 0.10f)
+            fillCircle(0.28f, -0.26f, 0.42f)
+            fillCircle(-0.08f, -0.28f, 0.20f)
+            fillCircle(0.65f, -0.28f, 0.20f)
+            fillOval(0.34f, -0.20f, 0.52f, 0.46f, amberLight, outline = false)
+            fillOval(0.34f, -0.04f, 0.34f, 0.22f, amberLight, outline = false)
+            eye(0.25f, -0.26f)
+            eye(0.44f, -0.26f)
+            drawCircle(dark, u * 0.03f, pt(0.30f, -0.06f))
+            drawCircle(dark, u * 0.03f, pt(0.39f, -0.06f))
+            // 桃子
+            fillCircle(0.64f, 0.30f, 0.17f, accent.copy(alpha = 0.72f))
+            tri(0.60f, 0.10f, 0.70f, 0.04f, 0.70f, 0.16f, highlight.copy(alpha = 0.75f))
+            gloss(-0.18f, 0.12f, 0.28f, 0.12f)
+        }
+        9 -> { // 鸡：鸡冠、尖喙、飘逸尾羽
+            repeat(4) { i ->
+                val dy = i * 0.09f
+                curve(
+                    -0.42f, 0.02f + dy * 0.4f,
+                    -0.78f, -0.12f - dy,
+                    -1.12f, -0.48f - dy * 0.3f,
+                    -1.12f + i * 0.04f, 0.10f + dy,
+                    width = 0.085f - i * 0.008f,
+                    color = if (i % 2 == 0) amber else amberLight,
+                )
+            }
+            limb(-0.10f, 0.56f, -0.12f, 0.82f, width = 0.085f)
+            limb(0.22f, 0.56f, 0.24f, 0.82f, width = 0.085f)
+            drawLine(deep, pt(-0.12f, 0.82f), pt(-0.28f, 0.88f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            drawLine(deep, pt(-0.12f, 0.82f), pt(0.02f, 0.88f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.24f, 0.82f), pt(0.10f, 0.88f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            drawLine(deep, pt(0.24f, 0.82f), pt(0.38f, 0.88f), strokeWidth = outlineWidth * 0.7f, cap = StrokeCap.Round)
+            fillOval(-0.05f, 0.22f, 1.02f, 0.84f)
+            fillOval(-0.12f, 0.22f, 0.58f, 0.40f, amberLight, outline = true)
+            fillCircle(0.42f, -0.28f, 0.35f)
+            // 鸡冠
+            fillCircle(0.28f, -0.64f, 0.11f, accent.copy(alpha = 0.72f))
+            fillCircle(0.42f, -0.72f, 0.12f, accent.copy(alpha = 0.72f))
+            fillCircle(0.56f, -0.64f, 0.11f, accent.copy(alpha = 0.72f))
+            // 喙和肉垂
+            tri(0.72f, -0.34f, 0.96f, -0.27f, 0.74f, -0.20f, highlight.copy(alpha = 0.80f))
+            fillOval(0.68f, -0.10f, 0.14f, 0.20f, accent.copy(alpha = 0.72f))
+            eye(0.52f, -0.34f)
+            gloss(-0.18f, 0.06f, 0.38f, 0.14f)
+        }
+        10 -> { // 狗：垂耳、卷尾、鼻吻
+            curve(-0.68f, 0.12f, -0.98f, 0.04f, -1.10f, -0.24f, -0.94f, -0.40f, width = 0.095f)
+            curve(-0.94f, -0.40f, -0.82f, -0.48f, -0.74f, -0.30f, -0.86f, -0.22f, width = 0.075f)
+            fillOval(-0.50f, 0.58f, 0.24f, 0.38f)
+            fillOval(-0.24f, 0.58f, 0.24f, 0.38f)
+            fillOval(0.14f, 0.58f, 0.24f, 0.38f)
+            fillOval(0.40f, 0.58f, 0.24f, 0.38f)
+            fillOval(-0.12f, 0.18f, 1.24f, 0.76f)
+            fillCircle(0.50f, -0.12f, 0.40f)
+            fillOval(0.34f, -0.38f, 0.26f, 0.48f)
+            fillOval(0.82f, 0.04f, 0.42f, 0.30f, amberLight)
+            fillCircle(0.98f, -0.02f, 0.06f, dark, outline = false)
+            eye(0.62f, -0.18f)
+            gloss(-0.20f, 0.04f, 0.44f, 0.14f)
+        }
+        11 -> { // 猪：圆身、大鼻、卷尾
+            curve(-0.78f, 0.06f, -1.02f, 0.02f, -1.12f, -0.22f, -0.96f, -0.30f, width = 0.09f)
+            curve(-0.96f, -0.30f, -0.82f, -0.34f, -0.80f, -0.12f, -0.94f, -0.14f, width = 0.07f)
+            fillOval(-0.48f, 0.62f, 0.24f, 0.30f)
+            fillOval(-0.22f, 0.62f, 0.24f, 0.30f)
+            fillOval(0.22f, 0.62f, 0.24f, 0.30f)
+            fillOval(0.46f, 0.62f, 0.24f, 0.30f)
+            fillOval(-0.10f, 0.18f, 1.40f, 0.98f)
+            fillCircle(0.52f, -0.02f, 0.42f)
+            tri(0.28f, -0.34f, 0.34f, -0.60f, 0.48f, -0.40f)
+            tri(0.66f, -0.40f, 0.80f, -0.62f, 0.88f, -0.32f)
+            fillOval(0.92f, 0.06f, 0.40f, 0.30f, amberLight)
+            drawCircle(dark, u * 0.038f, pt(0.86f, 0.06f))
+            drawCircle(dark, u * 0.038f, pt(0.99f, 0.06f))
+            eye(0.58f, -0.14f)
+            gloss(-0.20f, 0.02f, 0.50f, 0.16f)
+        }
+    }
+}
+
+private fun lighten(color: Color): Color =
+    Color(
+        red = (color.red * 0.35f + 0.65f).coerceIn(0f, 1f),
+        green = (color.green * 0.35f + 0.65f).coerceIn(0f, 1f),
+        blue = (color.blue * 0.35f + 0.65f).coerceIn(0f, 1f),
+        alpha = 0.55f,
+    )
 
 private fun DrawScope.drawCelebration(
     colors: SugarColors,

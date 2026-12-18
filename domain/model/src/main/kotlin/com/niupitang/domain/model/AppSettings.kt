@@ -18,6 +18,19 @@ enum class AlarmVisualStyle {
     FROST_CLOCK,
     GUMMY_TRAMPOLINE,
     RETRO_FLIP_CLOCK,
+    ZODIAC_SUGAR,
+    ZODIAC_RAT,
+    ZODIAC_OX,
+    ZODIAC_TIGER,
+    ZODIAC_RABBIT,
+    ZODIAC_DRAGON,
+    ZODIAC_SNAKE,
+    ZODIAC_HORSE,
+    ZODIAC_GOAT,
+    ZODIAC_MONKEY,
+    ZODIAC_ROOSTER,
+    ZODIAC_DOG,
+    ZODIAC_PIG,
 }
 
 /** DataStore 中的全局配置。 */
