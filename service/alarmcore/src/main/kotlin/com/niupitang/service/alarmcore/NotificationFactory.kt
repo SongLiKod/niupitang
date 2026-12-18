@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -19,6 +21,7 @@ import com.niupitang.domain.engine.CHANNEL_ONGOING
 import com.niupitang.domain.engine.CHANNEL_ONGOING_SILENT
 import com.niupitang.domain.engine.CHANNEL_PRE
 import com.niupitang.domain.model.ReminderAction
+import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.GeoReminder
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,10 +51,52 @@ class NotificationFactory @Inject constructor(
             enableVibration(false)
         }
         val digest = NotificationChannel(
-            "daily_digest",
-            "今日概览",
+            DIGEST_CHANNEL_L1,
+            "今日概览（糖霜）",
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "每天 08:00 一条今日任务汇总" }
+        ).apply {
+            description = "每日概览：低优先级静默通知，不打扰"
+            setSound(null, null)
+            enableVibration(false)
+        }
+        val digestL2 = NotificationChannel(
+            DIGEST_CHANNEL_L2,
+            "今日概览（粘手）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：顶部弹出并振动，不出声"
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val digestL3 = NotificationChannel(
+            DIGEST_CHANNEL_L3,
+            "今日概览（拉丝）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：全屏唤起并响系统闹钟音"
+            setSound(alarmSound, alarmAttributes)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val digestL4 = NotificationChannel(
+            DIGEST_CHANNEL_L4,
+            "今日概览（糊住）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：全屏唤起、闹钟音；获得授权时尝试穿透勿扰"
+            setSound(alarmSound, alarmAttributes)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val health = NotificationChannel(
             "system_health",
             "权限提醒",
@@ -119,6 +164,9 @@ class NotificationFactory @Inject constructor(
                 ongoingSilent,
                 pre,
                 digest,
+                digestL2,
+                digestL3,
+                digestL4,
                 health,
                 guard,
                 muteStatus,
@@ -131,6 +179,7 @@ class NotificationFactory @Inject constructor(
         // 穿透勿扰渠道需要「勿扰访问权限」。权限拿到后再创建，避免渠道在
         // 无权限时以 bypassDnd=false 固化，之后无法调高。
         ensureBypassChannel()
+        ensureDigestBypassChannel()
         // 老版本使用 alarm_ongoing；它的重要性可能已被设为非 HIGH，导致
         // Full-Screen Intent 被系统静默忽略。清掉旧渠道，避免两套同名渠道。
         runCatching { manager.deleteNotificationChannel("alarm_ongoing") }
@@ -154,6 +203,32 @@ class NotificationFactory @Inject constructor(
                 ongoingChannel(CHANNEL_ONGOING_BYPASS, "提醒进行中（穿透勿扰）").apply {
                     setBypassDnd(true)
                 }
+            )
+        }
+    }
+
+    private fun ensureDigestBypassChannel() {
+        if (!dndAccessGranted()) return
+        if (manager.getNotificationChannel(DIGEST_CHANNEL_L4_BYPASS) != null) return
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    DIGEST_CHANNEL_L4_BYPASS,
+                    "今日概览（糊住·穿透勿扰）",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "每日概览：全屏唤起、闹钟音并穿透勿扰"
+                    setSound(alarmSound, alarmAttributes)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 350, 220, 350)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
+                },
             )
         }
     }
@@ -238,7 +313,11 @@ class NotificationFactory @Inject constructor(
             .build()
     }
 
-    fun digestNotification(count: Int, lines: List<String>): Notification {
+    fun digestNotification(
+        count: Int,
+        lines: List<String>,
+        level: StrengthLevel = StrengthLevel.L1,
+    ): Notification {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
         val contentIntent = PendingIntent.getActivity(
@@ -257,7 +336,20 @@ class NotificationFactory @Inject constructor(
             count == 0 -> "今天干净，糖没黏上任何事。"
             else -> shown.joinToString("；") + if (more > 0) "；等 $count 件" else ""
         }
-        return NotificationCompat.Builder(context, "daily_digest")
+        val channelId = when (level) {
+            StrengthLevel.L1 -> DIGEST_CHANNEL_L1
+            StrengthLevel.L2 -> DIGEST_CHANNEL_L2
+            StrengthLevel.L3 -> DIGEST_CHANNEL_L3
+            StrengthLevel.L4 -> {
+                ensureDigestBypassChannel()
+                if (manager.getNotificationChannel(DIGEST_CHANNEL_L4_BYPASS)?.canBypassDnd() == true) {
+                    DIGEST_CHANNEL_L4_BYPASS
+                } else {
+                    DIGEST_CHANNEL_L4
+                }
+            }
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_sugar)
             .setContentTitle(title)
             .setContentText(summary)
@@ -265,10 +357,29 @@ class NotificationFactory @Inject constructor(
             .setContentIntent(contentIntent)
             .setNumber(count)
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(
+                if (level >= StrengthLevel.L3) {
+                    NotificationCompat.CATEGORY_ALARM
+                } else {
+                    NotificationCompat.CATEGORY_REMINDER
+                },
+            )
+            .setPriority(
+                if (level == StrengthLevel.L1) {
+                    NotificationCompat.PRIORITY_LOW
+                } else {
+                    NotificationCompat.PRIORITY_HIGH
+                },
+            )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(0xFFC87A33.toInt())
-            .build()
+            .setColor(0xFF9A521F.toInt())
+        if (level >= StrengthLevel.L2) {
+            builder.setVibrate(longArrayOf(0, 350, 220, 350))
+        }
+        if (level >= StrengthLevel.L3) {
+            builder.setFullScreenIntent(contentIntent, true)
+        }
+        return builder.build()
     }
 
     fun healthNotification(message: String): Notification =
@@ -608,6 +719,11 @@ class NotificationFactory @Inject constructor(
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
         const val CHANNEL_MUTE_STATUS = "mute_status"
+        const val DIGEST_CHANNEL_L1 = "daily_digest"
+        const val DIGEST_CHANNEL_L2 = "daily_digest_l2"
+        const val DIGEST_CHANNEL_L3 = "daily_digest_l3"
+        const val DIGEST_CHANNEL_L4 = "daily_digest_l4"
+        const val DIGEST_CHANNEL_L4_BYPASS = "daily_digest_l4_bypass"
         const val GEO_CHANNEL = "geo_reminder"
         const val GROUP_CHANNEL = "reminder_group"
         const val GROUP_REMINDERS = "niupitang_reminders"

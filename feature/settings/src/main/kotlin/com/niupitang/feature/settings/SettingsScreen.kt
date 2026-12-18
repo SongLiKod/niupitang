@@ -110,6 +110,7 @@ import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
 import com.niupitang.domain.model.ThemeMode
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
+import com.niupitang.service.alarmcore.DailyDigestSnapshot
 import com.niupitang.service.alarmcore.VoiceWakeService
 
 @Composable
@@ -130,6 +131,7 @@ fun SettingsScreen(
     val colors = LocalSugarColors.current
     val context = LocalContext.current
     var quietTarget by remember { mutableStateOf<Int?>(null) }
+    var digestTimeDialogOpen by remember { mutableStateOf(false) }
     var confirmDowngrade by remember { mutableStateOf(false) }
     var soundPickerOpen by remember { mutableStateOf(false) }
 
@@ -670,16 +672,70 @@ fun SettingsScreen(
                 }
                 item {
                     SugarSettingRow(
-                        title = "每日 08:00 概览",
-                        subtitle = "一条低优先级汇总，可关",
+                        title = "每日 %02d:%02d 概览".format(settings.dailyDigestHour, settings.dailyDigestMinute),
+                        subtitle = if (settings.dailyDigestEnabled) {
+                            "一条低优先级今日汇总，可关"
+                        } else {
+                            "已关闭；仍可点下面按钮手动生成"
+                        },
                         icon = SugarIcons.Today,
                         trailing = {
                             Switch(
                                 checked = settings.dailyDigestEnabled,
-                                onCheckedChange = { checked -> viewModel.update { it.copy(dailyDigestEnabled = checked) } },
+                                onCheckedChange = viewModel::setDailyDigestEnabled,
                                 colors = sugarSwitchColors(colors.caramel, colors.ink2, colors.surface2),
                             )
                         },
+                    )
+                }
+                item {
+                    SugarSettingRow(
+                        title = "每日概览时间",
+                        subtitle = TimeText.minutesOfDayLabel(
+                            settings.dailyDigestHour * 60 + settings.dailyDigestMinute,
+                        ) + " · 点击修改",
+                        icon = SugarIcons.Clock,
+                        onClick = { digestTimeDialogOpen = true },
+                    )
+                }
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SugarSpacing.page, vertical = 6.dp),
+                    ) {
+                        Text(
+                            "每日概览提示级别",
+                            color = colors.ink,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        SugarChipFlow {
+                            StrengthLevel.entries.forEach { level ->
+                                SugarChip(
+                                    text = level.label,
+                                    selected = settings.dailyDigestStrength == level,
+                                    onClick = { viewModel.setDailyDigestStrength(level) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            digestLevelDescription(settings.dailyDigestStrength),
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+                item {
+                    SugarOutlineButton(
+                        text = "立即生成今日概览",
+                        onClick = viewModel::showDailyDigestNow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SugarSpacing.page),
+                        icon = SugarIcons.Today,
                     )
                 }
                 item {
@@ -795,6 +851,24 @@ fun SettingsScreen(
                     if (target == 0) it.copy(quietStartMinute = minute) else it.copy(quietEndMinute = minute)
                 }
                 quietTarget = null
+            },
+        )
+    }
+    state.digestPreview?.let { snapshot ->
+        DailyDigestCardDialog(
+            snapshot = snapshot,
+            level = settings.dailyDigestStrength,
+            onDismiss = viewModel::dismissDigestPreview,
+        )
+    }
+    if (digestTimeDialogOpen) {
+        QuietTimeDialog(
+            initialMinute = settings.dailyDigestHour * 60 + settings.dailyDigestMinute,
+            title = "设置每日概览时间",
+            onDismiss = { digestTimeDialogOpen = false },
+            onConfirm = { minute ->
+                digestTimeDialogOpen = false
+                viewModel.setDailyDigestTime(minute)
             },
         )
     }
@@ -1340,9 +1414,88 @@ private fun WakePhraseDialog(
     }
 }
 
+@Composable
+private fun DailyDigestCardDialog(
+    snapshot: DailyDigestSnapshot,
+    level: StrengthLevel,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    Dialog(onDismissRequest = onDismiss) {
+        SugarCard(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Text(
+                    "今日概览",
+                    style = SugarText.topTitle.copy(fontSize = 18.sp),
+                    color = colors.ink,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    level.label,
+                    color = colors.caramel,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (snapshot.count == 0) "今天没有待办，轻松一下" else "今天糖没黏上 ${snapshot.count} 件事",
+                color = colors.ink,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            if (snapshot.count == 0) {
+                Text("今天干净，糖没黏上任何事。", color = colors.ink2, fontSize = 13.sp)
+            } else {
+                snapshot.lines.take(8).forEach { line ->
+                    Row(Modifier.padding(vertical = 2.dp)) {
+                        Text("·", color = colors.caramel, fontSize = 13.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(line, color = colors.ink2, fontSize = 13.sp, lineHeight = 18.sp)
+                    }
+                }
+                if (snapshot.lines.size > 8) {
+                    Text(
+                        "…还有 ${snapshot.lines.size - 8} 件",
+                        color = colors.ink2,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "提示级别：${level.label} · 系统通知已同时按该级别发送",
+                color = colors.ink2,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            SugarOutlineButton(
+                text = "知道了",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+private fun digestLevelDescription(level: StrengthLevel): String = when (level) {
+    StrengthLevel.L1 -> "糖霜：只发一条低优先级静默通知，不打扰。"
+    StrengthLevel.L2 -> "粘手：高优先级顶部弹出并振动，但不出声。"
+    StrengthLevel.L3 -> "拉丝：全屏唤起并响系统闹钟音；没有全屏权限时会降级为高优先级通知。"
+    StrengthLevel.L4 -> "糊住：全屏唤起 + 闹钟音，并尝试穿透勿扰（需授予勿扰访问权限）。"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuietTimeDialog(initialMinute: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+private fun QuietTimeDialog(
+    initialMinute: Int,
+    title: String = "设置静默时间",
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
     val colors = LocalSugarColors.current
     val state = androidx.compose.material3.rememberTimePickerState(
         initialHour = initialMinute / 60,
@@ -1351,7 +1504,7 @@ private fun QuietTimeDialog(initialMinute: Int, onDismiss: () -> Unit, onConfirm
     )
     Dialog(onDismissRequest = onDismiss) {
         SugarCard {
-            Text("设置静默时间", style = SugarText.topTitle, color = colors.ink)
+            Text(title, style = SugarText.topTitle, color = colors.ink)
             androidx.compose.material3.TimePicker(
                 state = state,
                 colors = androidx.compose.material3.TimePickerDefaults.colors(

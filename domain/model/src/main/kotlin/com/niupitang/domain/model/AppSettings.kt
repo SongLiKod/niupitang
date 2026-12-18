@@ -50,6 +50,11 @@ data class AppSettings(
     /** 任务完成时用中性 TTS 播报「任务已完成：任务名」。 */
     val completionSoundEnabled: Boolean = true,
     val dailyDigestEnabled: Boolean = true,
+    /** 每日概览通知时间（24 小时制）。 */
+    val dailyDigestHour: Int = 8,
+    val dailyDigestMinute: Int = 0,
+    /** 每日概览的提醒强度：糖霜/粘手/拉丝/糊住。默认保持原来的低优先级静默通知。 */
+    val dailyDigestStrength: StrengthLevel = StrengthLevel.L1,
     val autoEscalateDefault: Boolean = true,
     val onboardingCompleted: Boolean = false,
     val levelIntroShown: Boolean = false,

@@ -25,7 +25,7 @@ class MaintenanceReceiver : BroadcastReceiver() {
             try {
                 runCatching { restoreMuteWindows() }
                 runCatching { rescheduleAll() }
-                runCatching { digestScheduler.scheduleNext(context) }
+                runCatching { digestScheduler.scheduleNext() }
                 runCatching { RecoveryWorker.schedule(context) }
                 // 开机/更新后把守护服务也拉起来；服务内部会再次检查开关。
                 ReminderGuardService.start(context)

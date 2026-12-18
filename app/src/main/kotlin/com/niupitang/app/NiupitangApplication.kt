@@ -63,7 +63,7 @@ class NiupitangApplication : Application() {
             }
             runCatching { restoreMuteWindows() }
             runCatching { rescheduleAll() }
-            runCatching { digestScheduler.scheduleNext(this@NiupitangApplication) }
+            runCatching { digestScheduler.scheduleNext() }
             runCatching { RecoveryWorker.schedule(this@NiupitangApplication) }
             runCatching { geoFenceManager.syncAll() }
         }

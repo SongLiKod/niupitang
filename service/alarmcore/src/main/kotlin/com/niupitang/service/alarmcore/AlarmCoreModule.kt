@@ -35,9 +35,6 @@ abstract class AlarmCoreModule {
 
     companion object {
         @Provides @Singleton
-        fun provideDailyDigestScheduler(): DailyDigestScheduler = DailyDigestScheduler()
-
-        @Provides @Singleton
         fun provideNagGate(
             clock: Clock,
             settingsRepository: SettingsRepository,
