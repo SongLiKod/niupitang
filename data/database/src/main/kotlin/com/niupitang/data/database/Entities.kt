@@ -154,3 +154,24 @@ data class LeaveTaskEntity(
     @ColumnInfo(name = "leave_id") val leaveId: Long,
     @ColumnInfo(name = "task_id") val taskId: Long,
 )
+
+@Entity(tableName = "reminder_style")
+data class ReminderStyleEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "description") val description: String = "",
+    @ColumnInfo(name = "category") val category: String,
+    @ColumnInfo(name = "background_type") val backgroundType: String,
+    @ColumnInfo(name = "built_in_style") val builtInStyle: String? = null,
+    @ColumnInfo(name = "media_path") val mediaPath: String? = null,
+    @ColumnInfo(name = "image_paths") val imagePaths: String = "",
+    @ColumnInfo(name = "web_url") val webUrl: String? = null,
+    @ColumnInfo(name = "source_url") val sourceUrl: String? = null,
+    @ColumnInfo(name = "scale_mode") val scaleMode: String = "COVER",
+    @ColumnInfo(name = "muted") val muted: Boolean = true,
+    @ColumnInfo(name = "loop") val loop: Boolean = true,
+    @ColumnInfo(name = "overlay_alpha") val overlayAlpha: Float = 0.42f,
+    @ColumnInfo(name = "blur_radius_dp") val blurRadiusDp: Float = 0f,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)

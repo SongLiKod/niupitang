@@ -9,6 +9,7 @@ import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderLogRepository
+import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.TaskRepository
 import dagger.Binds
 import dagger.Module
@@ -48,4 +49,7 @@ abstract class RepositoryModule {
 
     @Binds @Singleton
     abstract fun bindMuteWindowRepository(impl: MuteWindowRepositoryImpl): MuteWindowRepository
+
+    @Binds @Singleton
+    abstract fun bindReminderStyleRepository(impl: ReminderStyleRepositoryImpl): ReminderStyleRepository
 }

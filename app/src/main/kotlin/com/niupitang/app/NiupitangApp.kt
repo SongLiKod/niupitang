@@ -34,9 +34,9 @@ import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.LocalSharedTransitionScope
 import com.niupitang.core.design.component.NavItem
 import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.feature.fullscreenstyle.FullscreenStyleScreen
 import com.niupitang.feature.log.LogScreen
 import com.niupitang.feature.settings.AboutScreen
-import com.niupitang.feature.settings.AlarmStyleScreen
 import com.niupitang.feature.settings.GeoReminderScreen
 import com.niupitang.feature.settings.LabScreen
 import com.niupitang.feature.settings.PermissionsScreen
@@ -210,6 +210,7 @@ fun NiupitangApp(
                             onCreateTask = { navController.navigate(Routes.editor()) },
                             onVoiceCreate = { navController.navigate(Routes.VOICE) },
                             onOpenLeaves = { navController.navigate(Routes.LEAVES) },
+                            onOpenAlarmStyle = { navController.navigate(Routes.ALARM_STYLE) },
                             onOpenTask = { navController.navigate(Routes.detail(it)) },
                         )
                     }
@@ -302,7 +303,7 @@ fun NiupitangApp(
                     )
                 }
                 composable(Routes.ALARM_STYLE) {
-                    AlarmStyleScreen(onBack = { navController.popBackStack() })
+                    FullscreenStyleScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.LEAVES) {
                     LeaveManagementScreen(

@@ -153,3 +153,12 @@ interface ReminderScheduler {
     /** 静音窗口变化后，让正在进行的提醒立刻按最新静音状态重新呈现。 */
     fun refreshActivePresentation()
 }
+
+interface ReminderStyleRepository {
+    /** 内置样式在前，自定义样式按最近更新排序。 */
+    fun observeAll(): Flow<List<ReminderStyle>>
+    suspend fun get(id: String): ReminderStyle?
+    suspend fun save(style: ReminderStyle): ReminderStyle
+    /** 删除自定义样式及其私有媒体文件；内置样式会被忽略。 */
+    suspend fun delete(id: String)
+}

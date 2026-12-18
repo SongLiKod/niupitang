@@ -231,6 +231,7 @@ private fun AlarmScreen(
         onGiveUp = { confirmGiveUp = true },
         onLaunchApp = onLaunchApp,
         modifier = Modifier.fillMaxSize(),
+        reminderStyle = state.reminderStyle,
     )
 
     if (confirmSecond) {

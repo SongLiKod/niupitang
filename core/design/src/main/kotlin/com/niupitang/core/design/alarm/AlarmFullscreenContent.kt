@@ -1,6 +1,8 @@
 package com.niupitang.core.design.alarm
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,10 +27,15 @@ import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.model.AlarmVisualStyle
+import com.niupitang.domain.model.ReminderBackgroundType
+import com.niupitang.domain.model.ReminderStyle
 
 /**
  * 全屏提醒的唯一界面实现：设置页预览、全屏 AlarmActivity、悬浮窗兜底都使用这一个组件，
- * 保证背景样式、文字排版、圆形完成按钮和按住动画完全一致。
+ * 保证背景样式、自定义图片/视频/网页背景、文字排版、圆形完成按钮和按住动画完全一致。
+ *
+ * [reminderStyle] 不为空时优先按样式中心的配置渲染；内置样式及用户自定义背景都由它承载。
+ * 任务文字、状态、操作按钮和完成按钮始终固定在这一前景层，不随自定义背景改变。
  */
 @Composable
 fun AlarmFullscreenContent(
@@ -49,16 +56,49 @@ fun AlarmFullscreenContent(
     onGiveUp: () -> Unit,
     onLaunchApp: () -> Unit,
     modifier: Modifier = Modifier,
+    reminderStyle: ReminderStyle? = null,
 ) {
     val colors = LocalSugarColors.current
-    AlarmVisualScene(
-        style = style,
-        attempt = attempt,
-        tension = tension,
-        alertTint = alertTint,
-        celebrating = celebrating,
-        modifier = modifier.fillMaxSize(),
-    ) {
+    val builtInStyle = reminderStyle?.builtInStyle ?: style
+    val customMedia = reminderStyle != null &&
+        reminderStyle.backgroundType != ReminderBackgroundType.BUILT_IN &&
+        reminderStyle.builtInStyle == null
+
+    Box(modifier.fillMaxSize()) {
+        if (customMedia) {
+            ReminderBackgroundHost(
+                style = reminderStyle,
+                fallback = {
+                    AlarmVisualScene(
+                        style = builtInStyle,
+                        attempt = attempt,
+                        tension = tension,
+                        alertTint = alertTint,
+                        celebrating = celebrating,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            val scrimAlpha = reminderStyle.overlayAlpha.coerceIn(0f, 0.85f)
+            if (scrimAlpha > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(colors.bg.copy(alpha = scrimAlpha)),
+                )
+            }
+        } else {
+            AlarmVisualScene(
+                style = builtInStyle,
+                attempt = attempt,
+                tension = tension,
+                alertTint = alertTint,
+                celebrating = celebrating,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         Column(
             Modifier
                 .fillMaxSize()

@@ -12,6 +12,7 @@ import com.niupitang.data.database.migration.MIGRATION_5_6
 import com.niupitang.data.database.migration.MIGRATION_6_7
 import com.niupitang.data.database.migration.MIGRATION_7_8
 import com.niupitang.data.database.migration.MIGRATION_8_9
+import com.niupitang.data.database.migration.MIGRATION_9_10
 
 @Database(
     entities = [
@@ -23,8 +24,9 @@ import com.niupitang.data.database.migration.MIGRATION_8_9
         LeavePlanEntity::class,
         LeaveTaskEntity::class,
         MuteWindowEntity::class,
+        ReminderStyleEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 abstract class NiupitangDatabase : RoomDatabase() {
@@ -35,6 +37,7 @@ abstract class NiupitangDatabase : RoomDatabase() {
     abstract fun geoReminderDao(): GeoReminderDao
     abstract fun leaveDao(): LeaveDao
     abstract fun muteWindowDao(): MuteWindowDao
+    abstract fun reminderStyleDao(): ReminderStyleDao
 
     companion object {
         fun build(context: Context): NiupitangDatabase =
@@ -48,6 +51,7 @@ abstract class NiupitangDatabase : RoomDatabase() {
                     MIGRATION_6_7,
                     MIGRATION_7_8,
                     MIGRATION_8_9,
+                    MIGRATION_9_10,
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

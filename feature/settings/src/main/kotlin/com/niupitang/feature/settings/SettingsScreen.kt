@@ -75,7 +75,6 @@ import com.niupitang.core.common.QuickCaptureContract
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.common.VoiceWakePhrase
-import com.niupitang.core.design.alarm.displayName
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
@@ -606,8 +605,8 @@ fun SettingsScreen(
                 }
                 item {
                     SugarSettingRow(
-                        title = "全屏提醒动画",
-                        subtitle = "${settings.alarmVisualStyle.displayName} · 点进去预览和切换",
+                        title = "全屏提醒样式",
+                        subtitle = "内置分类、自定义图片/视频/网页、抖音链接背景 · 点进去管理",
                         icon = SugarIcons.Bell,
                         onClick = onAlarmStyle,
                     )

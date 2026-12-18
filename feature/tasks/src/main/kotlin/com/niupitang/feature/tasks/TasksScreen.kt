@@ -70,6 +70,7 @@ fun TasksScreen(
     onCreateTask: () -> Unit,
     onVoiceCreate: () -> Unit,
     onOpenLeaves: () -> Unit,
+    onOpenAlarmStyle: () -> Unit,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TasksViewModel = hiltViewModel(),
@@ -114,6 +115,12 @@ fun TasksScreen(
                                 icon = SugarIcons.Leave,
                                 contentDescription = "暂停计划",
                                 onClick = onOpenLeaves,
+                                tint = colors.caramel,
+                            )
+                            SugarIconButton(
+                                icon = SugarIcons.Style,
+                                contentDescription = "全屏提醒样式",
+                                onClick = onOpenAlarmStyle,
                                 tint = colors.caramel,
                             )
                             SugarIconButton(

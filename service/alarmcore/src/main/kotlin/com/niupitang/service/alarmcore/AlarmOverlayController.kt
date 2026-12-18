@@ -43,10 +43,12 @@ import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.LaunchResult
 import com.niupitang.domain.model.ReminderAction
+import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.model.resolveSelectedReminderStyle
 import com.niupitang.service.launcher.AppLauncher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +74,7 @@ class AlarmOverlayController @Inject constructor(
     private val appLauncher: AppLauncher,
     private val settingsRepository: SettingsRepository,
     private val taskRepository: TaskRepository,
+    private val reminderStyleRepository: ReminderStyleRepository,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -128,6 +131,10 @@ class AlarmOverlayController @Inject constructor(
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val settings by settingsRepository.settings.collectAsState(initial = initialSettings)
+                val reminderStyles by reminderStyleRepository.observeAll().collectAsState(initial = emptyList())
+                val selectedReminderStyle = remember(reminderStyles, settings) {
+                    resolveSelectedReminderStyle(reminderStyles, settings)
+                }
                 val currentTask by produceState(initialValue = task, task.id) {
                     value = task
                     taskRepository.observeAll().collect { list ->
@@ -204,6 +211,7 @@ class AlarmOverlayController @Inject constructor(
                         onGiveUp = { finish(ReminderAction.GIVE_UP, currentTask.id) },
                         onLaunchApp = { openTargetApp(currentTask) },
                         modifier = Modifier,
+                        reminderStyle = selectedReminderStyle,
                     )
                 }
             }

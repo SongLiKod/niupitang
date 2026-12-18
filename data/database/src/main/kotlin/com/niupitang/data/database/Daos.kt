@@ -202,3 +202,21 @@ interface LeaveDao {
     @Query("DELETE FROM leave_plan")
     suspend fun deleteAllPlans()
 }
+
+@Dao
+interface ReminderStyleDao {
+    @Query("SELECT * FROM reminder_style ORDER BY updated_at DESC, id DESC")
+    fun observeAll(): Flow<List<ReminderStyleEntity>>
+
+    @Query("SELECT * FROM reminder_style ORDER BY updated_at DESC, id DESC")
+    suspend fun getAll(): List<ReminderStyleEntity>
+
+    @Query("SELECT * FROM reminder_style WHERE id = :id")
+    suspend fun get(id: String): ReminderStyleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ReminderStyleEntity)
+
+    @Query("DELETE FROM reminder_style WHERE id = :id")
+    suspend fun delete(id: String)
+}

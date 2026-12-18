@@ -448,6 +448,24 @@ object SugarIcons {
         }
     }
 
+    /** 全屏提醒样式：画框里的山景与太阳。 */
+    val Style: ImageVector = icon("sugar_style") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+            moveTo(4f, 15.5f); lineTo(9f, 10.5f); lineTo(13f, 14.5f); lineTo(16f, 11.5f); lineTo(20f, 15.5f)
+            moveTo(9.2f, 8.5f); curveTo(9.7f, 8.5f, 10.1f, 8.9f, 10.1f, 9.4f)
+            curveTo(10.1f, 9.9f, 9.7f, 10.3f, 9.2f, 10.3f)
+            curveTo(8.7f, 10.3f, 8.3f, 9.9f, 8.3f, 9.4f)
+            curveTo(8.3f, 8.9f, 8.7f, 8.5f, 9.2f, 8.5f); close()
+        }
+    }
+
     val More: ImageVector = icon("sugar_more") {
         path(
             stroke = stroke(),

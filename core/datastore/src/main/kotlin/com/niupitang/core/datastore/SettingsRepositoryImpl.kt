@@ -37,6 +37,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val themeId = stringPreferencesKey("theme_id")
         val themeMode = stringPreferencesKey("theme_mode")
         val alarmVisualStyle = stringPreferencesKey("alarm_visual_style")
+        val selectedReminderStyleId = stringPreferencesKey("selected_reminder_style_id")
         val customSeed = longPreferencesKey("custom_seed")
         val customBg = longPreferencesKey("custom_bg")
         val defaultStrength = stringPreferencesKey("default_strength")
@@ -80,6 +81,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.themeId] = next.themeId.name
             prefs[Keys.themeMode] = next.themeMode.name
             prefs[Keys.alarmVisualStyle] = next.alarmVisualStyle.name
+            prefs[Keys.selectedReminderStyleId] = next.selectedReminderStyleId ?: ""
             prefs[Keys.customSeed] = next.customSeedArgb
             prefs[Keys.customBg] = next.customBgArgb
             prefs[Keys.defaultStrength] = next.defaultStrength.name
@@ -118,6 +120,7 @@ class SettingsRepositoryImpl @Inject constructor(
             alarmVisualStyle = this[Keys.alarmVisualStyle]?.let {
                 runCatching { AlarmVisualStyle.valueOf(it) }.getOrNull()
             } ?: defaults.alarmVisualStyle,
+            selectedReminderStyleId = this[Keys.selectedReminderStyleId]?.takeIf { it.isNotBlank() },
             customSeedArgb = this[Keys.customSeed] ?: defaults.customSeedArgb,
             customBgArgb = this[Keys.customBg] ?: defaults.customBgArgb,
             defaultStrength = this[Keys.defaultStrength]?.let {

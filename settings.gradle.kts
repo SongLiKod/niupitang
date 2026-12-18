@@ -33,6 +33,7 @@ include(
     ":feature:log",
     ":feature:settings",
     ":feature:alarm",
+    ":feature:fullscreenstyle",
     ":service:alarmcore",
     ":service:launcher",
     ":service:location",

@@ -45,6 +45,8 @@ data class AppSettings(
     val themeId: ThemeId = ThemeId.CARAMEL_PAPER,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val alarmVisualStyle: AlarmVisualStyle = AlarmVisualStyle.STICKY_THREAD,
+    /** 选中的自定义全屏样式；为 null 时使用 alarmVisualStyle 对应的内置样式。 */
+    val selectedReminderStyleId: String? = null,
     val customSeedArgb: Long = 0xFFC87A33,
     val customBgArgb: Long = 0xFFF7F2E8,
     val defaultStrength: StrengthLevel = StrengthLevel.L2,
