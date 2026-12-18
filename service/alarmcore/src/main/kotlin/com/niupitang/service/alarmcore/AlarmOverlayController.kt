@@ -48,7 +48,7 @@ import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
-import com.niupitang.domain.model.resolveSelectedReminderStyle
+import com.niupitang.domain.model.resolveTaskReminderStyle
 import com.niupitang.service.launcher.AppLauncher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -132,14 +132,14 @@ class AlarmOverlayController @Inject constructor(
             setContent {
                 val settings by settingsRepository.settings.collectAsState(initial = initialSettings)
                 val reminderStyles by reminderStyleRepository.observeAll().collectAsState(initial = emptyList())
-                val selectedReminderStyle = remember(reminderStyles, settings) {
-                    resolveSelectedReminderStyle(reminderStyles, settings)
-                }
                 val currentTask by produceState(initialValue = task, task.id) {
                     value = task
                     taskRepository.observeAll().collect { list ->
                         list.firstOrNull { it.id == task.id }?.let { value = it }
                     }
+                }
+                val selectedReminderStyle = remember(reminderStyles, settings, currentTask, attempt) {
+                    resolveTaskReminderStyle(currentTask, reminderStyles, settings, attempt)
                 }
                 var now by remember { mutableStateOf(Instant.now()) }
                 LaunchedEffect(Unit) {

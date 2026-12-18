@@ -2,6 +2,7 @@ package com.niupitang.domain.usecase
 
 import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.StrengthLevel
+import com.niupitang.domain.model.TaskFullscreenStyleMode
 import com.niupitang.domain.model.Task
 import java.time.LocalDate
 
@@ -18,6 +19,11 @@ object TaskValidator {
         }
         if (task.ruleType == RuleType.WEEKLY && task.weekdaysMask == 0) {
             return ValidationResult.Invalid("每周重复至少要选一天")
+        }
+        if (task.fullscreenStyleMode == TaskFullscreenStyleMode.SPECIFIC &&
+            task.fullscreenStyleId.isNullOrBlank()
+        ) {
+            return ValidationResult.Invalid("先选择这条任务要指定的全屏提醒样式，或改回跟随全局")
         }
         if (task.ruleType == RuleType.INTERVAL && task.intervalN !in 1..30) {
             return ValidationResult.Invalid("间隔需在 1–30 之间")

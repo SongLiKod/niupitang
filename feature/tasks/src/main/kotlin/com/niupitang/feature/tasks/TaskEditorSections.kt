@@ -475,7 +475,7 @@ fun LaunchSection(
     onPickApp: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
-    EditorCard(number = 6, title = "拉起谁") {
+    EditorCard(number = 7, title = "拉起谁") {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -529,7 +529,7 @@ fun LaunchSection(
 }
 
 @Composable
-private fun EditorCard(number: Int, title: String, content: @Composable () -> Unit) {
+internal fun EditorCard(number: Int, title: String, content: @Composable () -> Unit) {
     val colors = LocalSugarColors.current
     SugarCard {
         Row(verticalAlignment = Alignment.CenterVertically) {

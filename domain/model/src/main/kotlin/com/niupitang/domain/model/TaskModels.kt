@@ -33,6 +33,16 @@ enum class ReminderAction { COMPLETE, SNOOZE, SKIP, GIVE_UP, IGNORED }
 
 enum class LaunchResult { NONE, DEEPLINK_OK, APP_OK, FALLBACK }
 
+/** 单条任务的全屏提醒样式来源。 */
+enum class TaskFullscreenStyleMode {
+    /** 跟随设置里的全局样式。 */
+    DEFAULT,
+    /** 固定使用某一个内置或自定义样式。 */
+    SPECIFIC,
+    /** 每次提醒在全部或指定分类里随机一个。 */
+    RANDOM,
+}
+
 /** 完整任务模型，字段与 Room `task` 表一一对应。 */
 data class Task(
     val id: Long = 0L,
@@ -45,6 +55,12 @@ data class Task(
     val forceLoud: Boolean = false,
     /** 本条任务单独静音：提醒照常展示但不出声、不振动，完成也不播报。 */
     val muted: Boolean = false,
+    /** 本条任务的全屏样式来源；默认跟随全局。 */
+    val fullscreenStyleMode: TaskFullscreenStyleMode = TaskFullscreenStyleMode.DEFAULT,
+    /** 指定样式时保存的样式 ID（内置 `builtin:xxx` 或自定义 `custom_xxx`）。 */
+    val fullscreenStyleId: String? = null,
+    /** 随机样式时限定分类；null 表示在全部样式里随机。 */
+    val fullscreenRandomCategory: ReminderStyleCategory? = null,
     val state: TaskState = TaskState.SCHEDULED,
     val triggerHour: Int = 9,
     val triggerMinute: Int = 0,

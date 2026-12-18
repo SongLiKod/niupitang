@@ -193,6 +193,14 @@ fun TaskEditorScreen(
                     )
                 }
                 item {
+                    FullscreenStyleSection(
+                        task = task,
+                        styles = state.reminderStyles,
+                        settings = state.settings,
+                        update = viewModel::update,
+                    )
+                }
+                item {
                     LaunchSection(
                         task = task,
                         installedApps = state.installedApps,

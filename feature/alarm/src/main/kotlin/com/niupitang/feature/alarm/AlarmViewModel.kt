@@ -13,7 +13,7 @@ import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
-import com.niupitang.domain.model.resolveSelectedReminderStyle
+import com.niupitang.domain.model.resolveTaskReminderStyle
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import com.niupitang.domain.usecase.GiveUpTodayUseCase
 import com.niupitang.domain.usecase.SkipTodayUseCase
@@ -73,24 +73,20 @@ class AlarmViewModel @Inject constructor(
     }
 
     private val taskFlow = taskRepository.observeAll().map { list -> list.firstOrNull { it.id == taskId } }
-    private val selectedStyleFlow = combine(
-        reminderStyleRepository.observeAll(),
-        settingsRepository.settings,
-    ) { styles, settings -> resolveSelectedReminderStyle(styles, settings) }
 
     val state: StateFlow<AlarmUiState> = combine(
         taskFlow,
         settingsRepository.settings,
         ticker,
-        selectedStyleFlow,
-    ) { task, settings, now, reminderStyle ->
+        reminderStyleRepository.observeAll(),
+    ) { task, settings, now, reminderStyles ->
         AlarmUiState(
             task = task,
             settings = settings,
             now = now,
             attempt = attempt,
             presentation = task?.let { StrengthPolicy.presentation(it, attempt) },
-            reminderStyle = reminderStyle,
+            reminderStyle = resolveTaskReminderStyle(task, reminderStyles, settings, attempt),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AlarmUiState(attempt = attempt))
 

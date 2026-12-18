@@ -188,3 +188,41 @@ fun resolveSelectedReminderStyle(styles: List<ReminderStyle>, settings: AppSetti
         it.origin == ReminderStyleOrigin.BUILT_IN && it.builtInStyle == settings.alarmVisualStyle
     } ?: builtInReminderStyles().first { it.builtInStyle == settings.alarmVisualStyle }
 }
+
+/**
+ * 解析某条任务本次提醒使用的全屏样式：
+ * - DEFAULT：跟随设置里的全局样式
+ * - SPECIFIC：使用指定样式；指定样式已被删除时回退全局
+ * - RANDOM：在指定分类（未选分类则全部）内随机；分类为空时回退全部，仍然为空则回退全局
+ *
+ * 随机种子由任务 id、本次触发时间与 attempt 决定：同一次提醒在 Activity、悬浮窗和重试预览中
+ * 保持同一个随机样式，不会因重组闪烁；下一次提醒或下一次催办会重新抽取。
+ */
+fun resolveTaskReminderStyle(
+    task: Task?,
+    styles: List<ReminderStyle>,
+    settings: AppSettings,
+    attempt: Int = 1,
+): ReminderStyle {
+    if (task == null) return resolveSelectedReminderStyle(styles, settings)
+    val global by lazy { resolveSelectedReminderStyle(styles, settings) }
+    return when (task.fullscreenStyleMode) {
+        TaskFullscreenStyleMode.DEFAULT -> global
+        TaskFullscreenStyleMode.SPECIFIC ->
+            styles.firstOrNull { it.id == task.fullscreenStyleId } ?: global
+
+        TaskFullscreenStyleMode.RANDOM -> {
+            val category = task.fullscreenRandomCategory
+            val scoped = if (category != null) styles.filter { it.category == category } else styles
+            val pool = scoped.ifEmpty { styles }
+            if (pool.isEmpty()) {
+                global
+            } else {
+                val seed = task.id * 1_000_003L +
+                    (task.lastFireAt?.toEpochMilli() ?: 0L) * 31L +
+                    attempt * 7919L
+                pool[kotlin.random.Random(seed).nextInt(pool.size)]
+            }
+        }
+    }
+}

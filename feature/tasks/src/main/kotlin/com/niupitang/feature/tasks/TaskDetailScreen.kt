@@ -168,6 +168,13 @@ fun TaskDetailScreen(
                             color = colors.ink2,
                             fontSize = 13.sp,
                         )
+                        val styleSummary = when (task.fullscreenStyleMode) {
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.DEFAULT -> "全屏样式：跟随全局"
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.SPECIFIC -> "全屏样式：指定样式"
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.RANDOM ->
+                                "全屏样式：随机（${task.fullscreenRandomCategory?.label ?: "全部样式"}）"
+                        }
+                        Text(styleSummary, color = colors.ink2, fontSize = 13.sp)
                         if (task.appLabel != null) {
                             Text("目标应用：${task.appLabel}（打开应用并尝试进入相关页面）", color = colors.ink2, fontSize = 13.sp)
                         }

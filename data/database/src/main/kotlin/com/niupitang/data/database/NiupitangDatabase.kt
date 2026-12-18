@@ -13,6 +13,7 @@ import com.niupitang.data.database.migration.MIGRATION_6_7
 import com.niupitang.data.database.migration.MIGRATION_7_8
 import com.niupitang.data.database.migration.MIGRATION_8_9
 import com.niupitang.data.database.migration.MIGRATION_9_10
+import com.niupitang.data.database.migration.MIGRATION_10_11
 
 @Database(
     entities = [
@@ -26,7 +27,7 @@ import com.niupitang.data.database.migration.MIGRATION_9_10
         MuteWindowEntity::class,
         ReminderStyleEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class NiupitangDatabase : RoomDatabase() {
@@ -52,6 +53,7 @@ abstract class NiupitangDatabase : RoomDatabase() {
                     MIGRATION_7_8,
                     MIGRATION_8_9,
                     MIGRATION_9_10,
+                    MIGRATION_10_11,
                 )
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

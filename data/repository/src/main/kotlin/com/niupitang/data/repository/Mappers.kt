@@ -18,6 +18,8 @@ import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskFullscreenStyleMode
+import com.niupitang.domain.model.ReminderStyleCategory
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
 import java.time.LocalDate
@@ -32,6 +34,11 @@ fun TaskEntity.toDomain(): Task = Task(
     nagLimitDaily = nagLimitDaily,
     forceLoud = forceLoud,
     muted = muted,
+    fullscreenStyleMode = enumOrDefault(fullscreenStyleMode, TaskFullscreenStyleMode.DEFAULT),
+    fullscreenStyleId = fullscreenStyleId,
+    fullscreenRandomCategory = fullscreenRandomCategory?.let {
+        runCatching { ReminderStyleCategory.valueOf(it) }.getOrNull()
+    },
     state = enumOrDefault(state, TaskState.SCHEDULED),
     triggerHour = triggerHour,
     triggerMinute = triggerMinute,
@@ -70,6 +77,9 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     nagLimitDaily = nagLimitDaily,
     forceLoud = forceLoud,
     muted = muted,
+    fullscreenStyleMode = fullscreenStyleMode.name,
+    fullscreenStyleId = fullscreenStyleId,
+    fullscreenRandomCategory = fullscreenRandomCategory?.name,
     state = state.name,
     triggerHour = triggerHour,
     triggerMinute = triggerMinute,

@@ -49,3 +49,96 @@ class ReminderStyleModelsTest {
         assertTrue(resolved.editable && resolved.deletable)
     }
 }
+
+class TaskReminderStyleResolutionTest {
+
+    private val customImage = ReminderStyle(
+        id = "custom_cat",
+        name = "猫咪图片",
+        origin = ReminderStyleOrigin.CUSTOM,
+        category = ReminderStyleCategory.CUSTOM_IMAGE,
+        backgroundType = ReminderBackgroundType.IMAGE,
+        mediaPath = "/tmp/cat.jpg",
+    )
+
+    private fun task(
+        id: Long = 42L,
+        mode: TaskFullscreenStyleMode = TaskFullscreenStyleMode.DEFAULT,
+        styleId: String? = null,
+        category: ReminderStyleCategory? = null,
+    ) = Task(
+        id = id,
+        title = "测试任务",
+        fullscreenStyleMode = mode,
+        fullscreenStyleId = styleId,
+        fullscreenRandomCategory = category,
+        lastFireAt = java.time.Instant.ofEpochMilli(1_700_000_000_000L),
+    )
+
+    @Test
+    fun `task default style follows selected global style even when custom exists`() {
+        val styles = builtInReminderStyles() + customImage
+        val settings = AppSettings(
+            alarmVisualStyle = AlarmVisualStyle.CARAMEL_MELT,
+            selectedReminderStyleId = customImage.id,
+        )
+        val resolved = resolveTaskReminderStyle(task(), styles, settings, attempt = 2)
+        assertEquals(customImage.id, resolved.id)
+    }
+
+    @Test
+    fun `task specific style wins and missing style falls back to global`() {
+        val styles = builtInReminderStyles() + customImage
+        val settings = AppSettings(alarmVisualStyle = AlarmVisualStyle.FROST_CLOCK)
+        val specific = resolveTaskReminderStyle(
+            task(mode = TaskFullscreenStyleMode.SPECIFIC, styleId = customImage.id),
+            styles = styles,
+            settings = settings,
+        )
+        assertEquals(customImage.id, specific.id)
+
+        val missing = resolveTaskReminderStyle(
+            task(mode = TaskFullscreenStyleMode.SPECIFIC, styleId = "custom_gone"),
+            styles = styles,
+            settings = settings,
+        )
+        assertEquals(AlarmVisualStyle.FROST_CLOCK, missing.builtInStyle)
+    }
+
+    @Test
+    fun `task random picks within chosen category and is stable for same firing`() {
+        val styles = builtInReminderStyles() + customImage
+        val settings = AppSettings()
+        val task = task(
+            mode = TaskFullscreenStyleMode.RANDOM,
+            category = ReminderStyleCategory.ZODIAC_SUGAR,
+        )
+        val first = resolveTaskReminderStyle(task, styles, settings, attempt = 1)
+        val second = resolveTaskReminderStyle(task, styles, settings, attempt = 1)
+        assertEquals(first.id, second.id)
+        assertEquals(ReminderStyleCategory.ZODIAC_SUGAR, first.category)
+    }
+
+    @Test
+    fun `task random without category uses all styles`() {
+        val styles = builtInReminderStyles() + customImage
+        val settings = AppSettings()
+        val task = task(mode = TaskFullscreenStyleMode.RANDOM, category = null)
+        val first = resolveTaskReminderStyle(task, styles, settings, attempt = 1)
+        assertTrue(first.id in styles.map { it.id })
+        val second = resolveTaskReminderStyle(task, styles, settings, attempt = 2)
+        assertTrue(second.id in styles.map { it.id })
+    }
+
+    @Test
+    fun `task random empty category falls back to all styles`() {
+        val styles = builtInReminderStyles()
+        val settings = AppSettings()
+        val task = task(
+            mode = TaskFullscreenStyleMode.RANDOM,
+            category = ReminderStyleCategory.CUSTOM_WEB,
+        )
+        val resolved = resolveTaskReminderStyle(task, styles, settings, attempt = 1)
+        assertTrue(resolved.id in styles.map { it.id })
+    }
+}
