@@ -654,6 +654,15 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                if (task.muted) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "本任务已静音 · 不出声，完成不播报",
+                        color = colors.caramel,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
                 val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
                 val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
                 if (leave != null) {

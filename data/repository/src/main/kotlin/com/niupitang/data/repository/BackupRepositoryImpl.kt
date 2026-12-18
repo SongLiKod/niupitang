@@ -26,6 +26,7 @@ data class BackupTask(
     val autoEscalate: Boolean = true,
     val nagLimitDaily: Int = 20,
     val forceLoud: Boolean = false,
+    val muted: Boolean = false,
     val state: String = "SCHEDULED",
     val triggerHour: Int,
     val triggerMinute: Int,
@@ -90,7 +91,7 @@ class BackupRepositoryImpl @Inject constructor(
             BackupTask(
                 id = e.id, title = e.title, note = e.note, enabled = e.enabled,
                 strengthLevel = e.strengthLevel, autoEscalate = e.autoEscalate,
-                nagLimitDaily = e.nagLimitDaily, forceLoud = e.forceLoud, state = e.state,
+                nagLimitDaily = e.nagLimitDaily, forceLoud = e.forceLoud, muted = e.muted, state = e.state,
                 triggerHour = e.triggerHour, triggerMinute = e.triggerMinute,
                 ruleType = e.ruleType, weekdaysMask = e.weekdaysMask, intervalN = e.intervalN,
                 intervalUnit = e.intervalUnit, startDate = e.startDate, endDate = e.endDate,
@@ -164,6 +165,7 @@ class BackupRepositoryImpl @Inject constructor(
     private fun BackupTask.toEntity() = com.niupitang.data.database.TaskEntity(
         id = id, title = title, note = note, enabled = enabled, strengthLevel = strengthLevel,
         autoEscalate = autoEscalate, nagLimitDaily = nagLimitDaily, forceLoud = forceLoud,
+        muted = muted,
         state = state, triggerHour = triggerHour, triggerMinute = triggerMinute, ruleType = ruleType,
         weekdaysMask = weekdaysMask, intervalN = intervalN, intervalUnit = intervalUnit,
         startDate = startDate, endDate = endDate, maxOccurrences = maxOccurrences,

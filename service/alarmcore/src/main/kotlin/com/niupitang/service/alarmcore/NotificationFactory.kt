@@ -49,6 +49,7 @@ class NotificationFactory @Inject constructor(
             description = "提前几分钟的轻提醒，可划掉、无声"
             setSound(null, null)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val digest = NotificationChannel(
             DIGEST_CHANNEL_L1,
@@ -58,6 +59,7 @@ class NotificationFactory @Inject constructor(
             description = "每日概览：低优先级静默通知，不打扰"
             setSound(null, null)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val digestL2 = NotificationChannel(
             DIGEST_CHANNEL_L2,
@@ -101,7 +103,10 @@ class NotificationFactory @Inject constructor(
             "system_health",
             "权限提醒",
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "白名单失效、节假日数据过期等系统健康提示" }
+        ).apply {
+            description = "白名单失效、节假日数据过期等系统健康提示"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val guard = NotificationChannel(
             CHANNEL_GUARD,
             "后台守护",
@@ -111,6 +116,7 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val muteStatus = NotificationChannel(
             CHANNEL_MUTE_STATUS,
@@ -120,6 +126,7 @@ class NotificationFactory @Inject constructor(
             description = "临时静音结束时提示提醒已恢复"
             setSound(null, null)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val voiceWake = NotificationChannel(
             VoiceWakeContract.CHANNEL_ONGOING,
@@ -130,6 +137,7 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val voiceWakeAlert = NotificationChannel(
             VoiceWakeContract.CHANNEL_ALERT,
@@ -139,7 +147,7 @@ class NotificationFactory @Inject constructor(
             description = "听到唤醒词后，尝试把语音页带到前台"
             setSound(null, null)
             enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val geoReminder = NotificationChannel(
             GEO_CHANNEL,
@@ -147,6 +155,7 @@ class NotificationFactory @Inject constructor(
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = "到达或离开保存地点时提醒；只在本地判断位置"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val reminderGroup = NotificationChannel(
             GROUP_CHANNEL,
@@ -157,6 +166,7 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannels(
             listOf(
@@ -310,6 +320,7 @@ class NotificationFactory @Inject constructor(
             .setContentIntent(content)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
 
@@ -388,6 +399,7 @@ class NotificationFactory @Inject constructor(
             .setContentTitle("牛皮糖需要你看一眼")
             .setContentText(message)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
 
     fun muteEndedNotification(): Notification {
@@ -472,6 +484,7 @@ class NotificationFactory @Inject constructor(
             .setContentText("点一下开启「全屏通知」；否则强提醒只会响铃。")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build()
     }
@@ -491,6 +504,7 @@ class NotificationFactory @Inject constructor(
             .setContentText("点一下允许牛皮糖访问勿扰设置；否则只能按普通提醒响铃。")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build()
     }
@@ -587,7 +601,7 @@ class NotificationFactory @Inject constructor(
             .setTimeoutAfter(60_000L)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setColor(0xFFC87A33.toInt())
             .build()
     }
@@ -719,7 +733,7 @@ class NotificationFactory @Inject constructor(
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
         const val CHANNEL_MUTE_STATUS = "mute_status"
-        const val DIGEST_CHANNEL_L1 = "daily_digest"
+        const val DIGEST_CHANNEL_L1 = "daily_digest_l1"
         const val DIGEST_CHANNEL_L2 = "daily_digest_l2"
         const val DIGEST_CHANNEL_L3 = "daily_digest_l3"
         const val DIGEST_CHANNEL_L4 = "daily_digest_l4"

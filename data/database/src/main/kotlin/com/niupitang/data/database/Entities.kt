@@ -19,6 +19,7 @@ data class TaskEntity(
     @ColumnInfo(name = "auto_escalate") val autoEscalate: Boolean = true,
     @ColumnInfo(name = "nag_limit_daily") val nagLimitDaily: Int = 20,
     @ColumnInfo(name = "force_loud") val forceLoud: Boolean = false,
+    @ColumnInfo(name = "muted") val muted: Boolean = false,
     @ColumnInfo(name = "state") val state: String = "SCHEDULED",
     @ColumnInfo(name = "trigger_hour") val triggerHour: Int,
     @ColumnInfo(name = "trigger_minute") val triggerMinute: Int,

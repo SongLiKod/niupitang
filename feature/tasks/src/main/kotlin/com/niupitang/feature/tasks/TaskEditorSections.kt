@@ -383,11 +383,40 @@ fun NagSection(task: Task, update: ((Task) -> Task) -> Unit) {
 fun SoundSection(
     taskSound: String?,
     globalSound: String?,
+    muted: Boolean,
+    onMutedChange: (Boolean) -> Unit,
     onPick: () -> Unit,
     onReset: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
     EditorCard(number = 5, title = "提醒声音") {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("此任务静音", color = colors.ink, fontSize = 15.sp)
+                Text(
+                    "提醒照常弹出但不出声、不振动；完成任务也不播报",
+                    color = colors.ink2,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+            Switch(
+                checked = muted,
+                onCheckedChange = onMutedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.surface,
+                    checkedTrackColor = colors.caramel,
+                    uncheckedThumbColor = colors.ink2,
+                    uncheckedTrackColor = colors.surface2,
+                ),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
         Row(
             Modifier
                 .fillMaxWidth()

@@ -191,10 +191,9 @@ class ReminderService : Service() {
             is GateResult.Delay -> gate.plan
             is GateResult.Normal -> gate.plan
         }
-        // 用真正的提醒通知重新 startForeground（而不是向已存在的占位通知 notify 更新），
-        // 先启动全屏链路，再发通知/写日志。这样即使通知或数据库某一环失败，
-        // 提醒页也不会被连带吞掉。
-        if (effectivePlan.fullScreen) activityLauncher.show(awaiting, initialAttempt)
+        // 先发真正的提醒通知并挂成前台通知，让系统先按通知链路处理全屏 Intent；
+        // 再决定是否直接启动 Activity。锁屏时由系统 fullScreenIntent 拉起，
+        // 应用自己 startActivity 会被后台启动限制拦截，或把页面压到锁屏下面。
         runCatching {
             val actualId = notificationFactory.notificationId(taskId)
             val actual = notificationFactory.ongoingNotification(awaiting, effectivePlan, initialAttempt)
@@ -204,6 +203,7 @@ class ReminderService : Service() {
             activeNotifications[actualId] = actual
             startForegroundCompat(actualId, actual)
         }.onFailure { logger.e(TAG, "startForeground(actual) failed", it) }
+        if (effectivePlan.fullScreen) activityLauncher.show(awaiting, initialAttempt)
         if (effectivePlan.fullScreen &&
             !notificationFactory.fullScreenAllowed() &&
             !Settings.canDrawOverlays(this)
@@ -327,7 +327,6 @@ class ReminderService : Service() {
             is GateResult.Delay -> gate.plan
             is GateResult.Normal -> gate.plan
         }
-        if (plan.fullScreen) activityLauncher.show(task, attempt)
         if (plan.sound == SoundMode.NONE) {
             ringtonePlayer.stop(taskId)
         } else {
@@ -338,6 +337,7 @@ class ReminderService : Service() {
         activeNotifications[id] = notification
         notificationFactory.notify(id, notification)
         startForegroundCompat(id, notification)
+        if (plan.fullScreen) activityLauncher.show(task, attempt)
     }
 
     private suspend fun awaitStateOrTimeout(taskId: Long, millis: Long): Boolean {

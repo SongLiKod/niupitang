@@ -30,6 +30,7 @@ class NagGate(
     private val sceneDetector: SceneDetector,
 ) {
     suspend fun decide(task: Task, plan: Presentation): GateResult {
+        if (task.muted) return GateResult.Silent(mutePlan(plan))
         val mutedNow = runCatching {
             muteWindowRepository.activeAt(Instant.now(clock)).isNotEmpty()
         }.getOrDefault(false)

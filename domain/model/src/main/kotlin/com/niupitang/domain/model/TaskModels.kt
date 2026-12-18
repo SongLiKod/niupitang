@@ -43,6 +43,8 @@ data class Task(
     val autoEscalate: Boolean = true,
     val nagLimitDaily: Int = strengthLevel.dailyNagLimit,
     val forceLoud: Boolean = false,
+    /** 本条任务单独静音：提醒照常展示但不出声、不振动，完成也不播报。 */
+    val muted: Boolean = false,
     val state: TaskState = TaskState.SCHEDULED,
     val triggerHour: Int = 9,
     val triggerMinute: Int = 0,

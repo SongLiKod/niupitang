@@ -58,7 +58,7 @@ class CompleteTaskUseCase @Inject constructor(
         }
         taskRepository.update(finalTask)
         coordinator.schedule(finalTask)
-        val mutedNow = runCatching {
+        val mutedNow = task.muted || runCatching {
             muteWindowRepository.activeAt(now).isNotEmpty()
         }.getOrDefault(false)
         if (!mutedNow) {

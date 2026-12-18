@@ -1,5 +1,6 @@
 package com.niupitang.service.alarmcore
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -32,16 +33,59 @@ class AlarmActivityLauncher @Inject constructor(
             setClassName(context.packageName, "com.niupitang.feature.alarm.AlarmActivity")
             putExtra("taskId", task.id)
             putExtra("attempt", attempt)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION,
+            )
         }
-        startSafely(intent)
-        // 给系统 Activity 一个很短的抢前台窗口；没抢到就立刻改用悬浮窗，
-        // 不能让用户对着声音干等。
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val locked = keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true
+
+        // 锁屏时先点亮屏幕，让锁屏通知可见；真正的全屏页由通知 fullScreenIntent 交给系统拉起。
+        runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            @Suppress("DEPRECATION")
+            pm.newWakeLock(
+                android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "niupitang:alarm_show",
+            ).apply {
+                setReferenceCounted(false)
+                acquire(5_000L)
+            }
+        }
+
+        // 只有解锁状态才自己 startActivity。锁屏时应用直接启动的后台 Activity 会被系统
+        // 拦截或压到锁屏下面，等解锁后才露出来；必须依赖通知的 fullScreenIntent。
+        if (!locked) {
+            handler.post { startSafely(intent) }
+        }
+
         pendingOverlay.remove(task.id)?.let { handler.removeCallbacks(it) }
-        val fallback = Runnable {
-            pendingOverlay.remove(task.id)
-            if (!AlarmDisplayState.isShown(task.id) && !AlarmDisplayState.isDismissed(task.id)) {
-                overlayController.show(task, attempt)
+        val fallback = object : Runnable {
+            override fun run() {
+                if (AlarmDisplayState.isShown(task.id) || AlarmDisplayState.isDismissed(task.id)) {
+                    pendingOverlay.remove(task.id)
+                    return
+                }
+                val lockedNow = keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true
+                if (lockedNow) {
+                    // 悬浮窗 TYPE_APPLICATION_OVERLAY 会被系统压在锁屏下面，锁屏期间不要叠；
+                    // 保持检查，解锁后再接管，或等待系统 fullScreenIntent 把 Activity 拉到锁屏上。
+                    handler.postDelayed(this, 800L)
+                    return
+                }
+                pendingOverlay.remove(task.id)
+                // 解锁后还没显示：再试一次直接启动，短延迟后仍无页面再用悬浮窗兜底。
+                handler.post { startSafely(intent) }
+                handler.postDelayed({
+                    if (!AlarmDisplayState.isShown(task.id) &&
+                        !AlarmDisplayState.isDismissed(task.id)
+                    ) {
+                        overlayController.show(task, attempt)
+                    }
+                }, 600L)
             }
         }
         pendingOverlay[task.id] = fallback

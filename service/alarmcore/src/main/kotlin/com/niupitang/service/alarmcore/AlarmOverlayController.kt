@@ -82,6 +82,9 @@ class AlarmOverlayController @Inject constructor(
 
     fun show(task: Task, attempt: Int) {
         if (!Settings.canDrawOverlays(context)) return
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        // 系统会把普通应用悬浮窗压在锁屏下面，锁屏期间不要创建，避免解锁后才「诈尸」露出。
+        if (keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true) return
         if (AlarmDisplayState.isShown(task.id) || AlarmDisplayState.isDismissed(task.id)) return
         main.post {
             // 800ms 延迟期间用户可能已经完成/稍后/跳过，或 Activity 已经真正显示；
@@ -214,6 +217,7 @@ class AlarmOverlayController @Inject constructor(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {

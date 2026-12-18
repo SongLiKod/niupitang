@@ -225,6 +225,7 @@ data class WidgetState(
                         ?: plans.minByOrNull { it.startDate }
                 }
             val statusParts = buildList {
+                if (task.muted) add("本任务静音")
                 activeMute?.let { window ->
                     val until = window.endAt.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
                     add("静音中 · 至 $until 不出声")

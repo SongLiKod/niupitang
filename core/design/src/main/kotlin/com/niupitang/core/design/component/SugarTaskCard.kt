@@ -121,6 +121,19 @@ fun SugarTaskCard(
                         )
                     }
                     val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+                    if (task.muted && task.enabled &&
+                        task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                    ) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "本任务已静音 · 不出声，完成不播报",
+                            color = colors.caramel,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
                     if (leave != null) {
                         Spacer(Modifier.height(3.dp))

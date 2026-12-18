@@ -186,6 +186,8 @@ fun TaskEditorScreen(
                     SoundSection(
                         taskSound = task.soundUri,
                         globalSound = state.settings.soundUri,
+                        muted = task.muted,
+                        onMutedChange = { checked -> viewModel.update { it.copy(muted = checked) } },
                         onPick = { showSoundPicker = true },
                         onReset = { viewModel.update { it.copy(soundUri = null) } },
                     )

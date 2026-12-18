@@ -294,6 +294,16 @@ private fun DetailHero(
                     color = colors.ink2,
                     fontSize = 12.sp,
                 )
+                if (task.muted && task.enabled &&
+                    task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                ) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "本任务已静音 · 不出声，完成不播报",
+                        color = colors.caramel,
+                        fontSize = 12.sp,
+                    )
+                }
                 if (activeMute != null && task.enabled &&
                     task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
                 ) {
