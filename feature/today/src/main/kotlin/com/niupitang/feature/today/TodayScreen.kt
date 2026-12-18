@@ -81,6 +81,7 @@ import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -203,6 +204,7 @@ fun TodayScreen(
                         now = state.now,
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        leaveRange = state.leaveRanges[task.id],
                         muteWindow = state.activeMute,
                         onComplete = { viewModel.complete(task) },
                         onSnooze = { viewModel.snooze(task) },
@@ -270,6 +272,7 @@ fun TodayScreen(
                         onClick = { onOpenTask(task.id) },
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        leaveRange = state.leaveRanges[task.id],
                         muteWindow = state.activeMute,
                         modifier = Modifier.padding(horizontal = SugarSpacing.page),
                     )
@@ -631,6 +634,7 @@ private fun PendingCard(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    leaveRange: ClosedRange<LocalDate>?,
     muteWindow: com.niupitang.domain.model.MuteWindow?,
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
@@ -650,6 +654,24 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+                val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
+                if (leave != null) {
+                    Spacer(Modifier.height(3.dp))
+                    val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                    val rangeText = if (leave.start == leave.endInclusive) {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日"
+                    } else {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日–" +
+                            "${leave.endInclusive.monthValue}月${leave.endInclusive.dayOfMonth}日"
+                    }
+                    Text(
+                        "$prefix · $rangeText · 期间不响铃",
+                        color = colors.caramel,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
                 if (muteWindow != null) {
                     Spacer(Modifier.height(3.dp))
                     Text(

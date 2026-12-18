@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
+import com.niupitang.domain.model.LeavePlan
+import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
@@ -37,6 +39,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
                 val state = WidgetState.of(
                     entry.taskRepository(),
                     entry.muteWindowRepository(),
+                    entry.leaveRepository(),
                     Instant.now(),
                 )
                 appWidgetIds.forEach { id ->
@@ -178,7 +181,12 @@ data class WidgetState(
     val seconds: Int = 0,
 ) {
     companion object {
-        fun of(repo: TaskRepository, muteRepo: MuteWindowRepository, now: Instant): WidgetState {
+        fun of(
+            repo: TaskRepository,
+            muteRepo: MuteWindowRepository,
+            leaveRepo: LeaveRepository,
+            now: Instant,
+        ): WidgetState {
             val tasks = repo.getEnabledSyncSafe()
             val pending = tasks.firstOrNull { it.state == TaskState.AWAITING_ACK }
             val upcoming = tasks
@@ -208,10 +216,31 @@ data class WidgetState(
             val activeMute = runCatching {
                 kotlinx.coroutines.runBlocking { muteRepo.activeAt(now) }
             }.getOrDefault(emptyList()).maxByOrNull { it.endAt }
-            val meta = activeMute?.let { window ->
-                val until = window.endAt.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
-                "静音中 · 至 $until 不出声 · $rule"
-            } ?: rule
+            val leavePlan = runCatching {
+                kotlinx.coroutines.runBlocking { leaveRepo.getByTask(task.id) }
+            }.getOrDefault(emptyList())
+                .filter { !it.endDate.isBefore(now.atZone(zone).toLocalDate()) }
+                .let { plans ->
+                    plans.firstOrNull { it.contains(now.atZone(zone).toLocalDate()) }
+                        ?: plans.minByOrNull { it.startDate }
+                }
+            val statusParts = buildList {
+                activeMute?.let { window ->
+                    val until = window.endAt.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+                    add("静音中 · 至 $until 不出声")
+                }
+                leavePlan?.let { plan ->
+                    val prefix = if (plan.contains(now.atZone(zone).toLocalDate())) "暂停中" else "已安排暂停"
+                    val range = if (plan.startDate == plan.endDate) {
+                        "${plan.startDate.monthValue}月${plan.startDate.dayOfMonth}日"
+                    } else {
+                        "${plan.startDate.monthValue}月${plan.startDate.dayOfMonth}日–" +
+                            "${plan.endDate.monthValue}月${plan.endDate.dayOfMonth}日"
+                    }
+                    add("$prefix · $range · 期间不响铃")
+                }
+            }
+            val meta = if (statusParts.isEmpty()) rule else statusParts.joinToString(" · ") + " · $rule"
 
             return WidgetState(
                 title = task.title,
@@ -238,6 +267,7 @@ private fun TaskRepository.getEnabledSyncSafe(): List<Task> = runCatching {
 interface WidgetEntryPoint {
     fun taskRepository(): TaskRepository
     fun muteWindowRepository(): MuteWindowRepository
+    fun leaveRepository(): LeaveRepository
     fun completeTask(): CompleteTaskUseCase
 
     companion object {
