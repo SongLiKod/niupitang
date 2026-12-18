@@ -41,6 +41,16 @@ class NotificationFactory @Inject constructor(
             enableVibration(false)
             vibrationPattern = null
         }
+        val fullscreenAlert = NotificationChannel(
+            CHANNEL_FULLSCREEN_ALERT,
+            "全屏提醒拉起",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "锁屏时用系统全屏通知拉起全屏提醒页；不出声、不重复振动"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val pre = NotificationChannel(
             CHANNEL_PRE,
             "预提醒",
@@ -172,6 +182,7 @@ class NotificationFactory @Inject constructor(
             listOf(
                 ongoing,
                 ongoingSilent,
+                fullscreenAlert,
                 pre,
                 digest,
                 digestL2,
@@ -303,6 +314,32 @@ class NotificationFactory @Inject constructor(
         }
         return builder.build()
     }
+
+    /** 锁屏专用：单独一条高重要性通知负责触发系统 fullScreenIntent，避免前台服务通知更新吞掉全屏拉起。 */
+    fun fullScreenAlertNotification(task: Task, attempt: Int): Notification {
+        val content = alarmPendingIntent(task.id, attempt, 100)
+        return NotificationCompat.Builder(context, CHANNEL_FULLSCREEN_ALERT)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle(task.title)
+            .setContentText(reminderStatusLine(attempt))
+            .setContentIntent(content)
+            .setFullScreenIntent(content, true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setGroup(GROUP_REMINDERS)
+            .setTimeoutAfter(120_000L)
+            .build()
+    }
+
+    fun postFullScreenAlert(taskId: Long, task: Task, attempt: Int) {
+        notify(fullScreenAlertId(taskId), fullScreenAlertNotification(task, attempt))
+    }
+
+    fun fullScreenAlertId(taskId: Long): Int = 0x40000000 or stableId(taskId)
 
     private fun reminderStatusLine(attempt: Int): String = when {
         attempt <= 1 -> "到点啦 · 别装没看见"
@@ -526,6 +563,7 @@ class NotificationFactory @Inject constructor(
 
     fun cancelAll(taskId: Long) {
         cancel(notificationId(taskId))
+        cancel(fullScreenAlertId(taskId))
         cancel(preAlertNotificationId(taskId))
         cancel(permissionNotificationId(taskId))
         cancel(dndPermissionNotificationId(taskId))
@@ -733,6 +771,7 @@ class NotificationFactory @Inject constructor(
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
         const val CHANNEL_MUTE_STATUS = "mute_status"
+        const val CHANNEL_FULLSCREEN_ALERT = "alarm_fullscreen_alert_v1"
         const val DIGEST_CHANNEL_L1 = "daily_digest_l1"
         const val DIGEST_CHANNEL_L2 = "daily_digest_l2"
         const val DIGEST_CHANNEL_L3 = "daily_digest_l3"

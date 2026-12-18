@@ -49,6 +49,7 @@ import com.niupitang.core.design.theme.SugarTheme
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.TaskState
+import com.niupitang.service.alarmcore.NotificationFactory
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,6 +58,7 @@ import java.time.Duration
 @AndroidEntryPoint
 class AlarmActivity : ComponentActivity() {
 
+    @javax.inject.Inject lateinit var notificationFactory: NotificationFactory
     private val viewModel: AlarmViewModel by viewModels()
     private var displayTaskId: Long = -1L
 
@@ -146,6 +148,9 @@ class AlarmActivity : ComponentActivity() {
         // 走到 onResume，但仍然看不见；这时必须让悬浮窗兜底继续显示。
         if (hasFocus) {
             AlarmDisplayState.markShown(displayTaskId)
+            if (displayTaskId > 0L) {
+                runCatching { notificationFactory.cancel(notificationFactory.fullScreenAlertId(displayTaskId)) }
+            }
         } else {
             AlarmDisplayState.clear(displayTaskId)
         }

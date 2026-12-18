@@ -1,5 +1,6 @@
 package com.niupitang.service.alarmcore
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -203,7 +204,7 @@ class ReminderService : Service() {
             activeNotifications[actualId] = actual
             startForegroundCompat(actualId, actual)
         }.onFailure { logger.e(TAG, "startForeground(actual) failed", it) }
-        if (effectivePlan.fullScreen) activityLauncher.show(awaiting, initialAttempt)
+        if (effectivePlan.fullScreen) launchFullScreen(awaiting, effectivePlan, initialAttempt)
         if (effectivePlan.fullScreen &&
             !notificationFactory.fullScreenAllowed() &&
             !Settings.canDrawOverlays(this)
@@ -245,6 +246,21 @@ class ReminderService : Service() {
             }
         }
         nagLoop(awaiting, initialAttempt)
+    }
+
+    /**
+     * 锁屏时额外投递一条独立的 fullScreenIntent 通知：前台服务通知只负责常驻，
+     * 独立的告警通知才能稳定触发系统全屏拉起；解锁时直接启动 Activity 即可。
+     */
+    private fun launchFullScreen(task: Task, plan: com.niupitang.domain.engine.Presentation, attempt: Int) {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val locked = keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true
+        val screenOff = power?.isInteractive == false
+        if (locked || screenOff) {
+            notificationFactory.postFullScreenAlert(task.id, task, attempt)
+        }
+        activityLauncher.show(task, attempt)
     }
 
     /**
@@ -291,14 +307,14 @@ class ReminderService : Service() {
                     val notificationId = notificationFactory.notificationId(task.id)
                     activeNotifications[notificationId] = notification
                     notificationFactory.notify(notificationId, notification)
-                    if (gate.plan.fullScreen) activityLauncher.show(task, attempt)
+                    if (gate.plan.fullScreen) launchFullScreen(task, gate.plan, attempt)
                 }
                 is GateResult.Normal -> {
                     ringtonePlayer.play(task.id, gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
                     val notification = notificationFactory.ongoingNotification(task, gate.plan, attempt)
                     activeNotifications[notificationFactory.notificationId(task.id)] = notification
                     notificationFactory.notify(notificationFactory.notificationId(task.id), notification)
-                    if (gate.plan.fullScreen) activityLauncher.show(task, attempt)
+                    if (gate.plan.fullScreen) launchFullScreen(task, gate.plan, attempt)
                 }
                 is GateResult.Delay -> Unit
             }
@@ -337,7 +353,7 @@ class ReminderService : Service() {
         activeNotifications[id] = notification
         notificationFactory.notify(id, notification)
         startForegroundCompat(id, notification)
-        if (plan.fullScreen) activityLauncher.show(task, attempt)
+        if (plan.fullScreen) launchFullScreen(task, plan, attempt)
     }
 
     private suspend fun awaitStateOrTimeout(taskId: Long, millis: Long): Boolean {
