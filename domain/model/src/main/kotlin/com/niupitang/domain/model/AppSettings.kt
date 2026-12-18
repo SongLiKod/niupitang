@@ -10,6 +10,14 @@ enum class AlarmVisualStyle {
     CARAMEL_MELT,
     MASCOT_THEATER,
     THREAD_NET,
+    CARAMEL_RIPPLE,
+    CANDY_PAPER_RAIN,
+    FROST_WINDOW,
+    CARAMEL_SWIRL,
+    STAR_SUGAR_JAR,
+    FROST_CLOCK,
+    GUMMY_TRAMPOLINE,
+    RETRO_FLIP_CLOCK,
 }
 
 /** DataStore 中的全局配置。 */

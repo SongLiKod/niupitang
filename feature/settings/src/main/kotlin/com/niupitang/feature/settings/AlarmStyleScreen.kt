@@ -12,9 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -50,7 +53,7 @@ import com.niupitang.core.design.alarm.displayName
 import com.niupitang.core.design.alarm.recommended
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarPageBackground
-import com.niupitang.core.design.component.SugarPrimaryButton
+import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.SugarSectionTitle
 import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.theme.LocalSugarColors
@@ -98,14 +101,30 @@ fun AlarmStyleScreen(
                     }
                 }
                 item { SugarSectionTitle("方案") }
-                items(AlarmVisualStyle.entries.size) { index ->
-                    val style = AlarmVisualStyle.entries[index]
-                    AlarmStyleCard(
-                        style = style,
-                        selected = selected == style,
-                        onSelect = { viewModel.select(style) },
-                        onPreview = { previewStyle = style },
-                    )
+                val rows = AlarmVisualStyle.entries.chunked(2)
+                items(rows.size) { index ->
+                    val row = rows[index]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SugarSpacing.page)
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        row.forEach { style ->
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                AlarmStyleCard(
+                                    style = style,
+                                    selected = selected == style,
+                                    onSelect = { viewModel.select(style) },
+                                    onPreview = { previewStyle = style },
+                                )
+                            }
+                        }
+                        if (row.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
                 item {
                     Text(
@@ -136,7 +155,6 @@ private fun AlarmStyleCard(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = SugarSpacing.page)
             .then(
                 if (selected) {
                     Modifier.border(2.dp, colors.caramel, RoundedCornerShape(20.dp))
@@ -148,13 +166,13 @@ private fun AlarmStyleCard(
     ) {
         SugarCard(
             Modifier.fillMaxWidth().clickable(onClick = onSelect),
-            contentPadding = PaddingValues(12.dp),
+            contentPadding = PaddingValues(10.dp),
         ) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(14.dp)),
+                    .height(126.dp)
+                    .clip(RoundedCornerShape(12.dp)),
             ) {
                 AlarmVisualScene(
                     style = style,
@@ -169,24 +187,24 @@ private fun AlarmStyleCard(
                     Text(
                         "使用中",
                         color = colors.surface,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .padding(6.dp)
                             .background(colors.caramel, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 if (style.recommended) {
                     Text(
                         "推荐",
                         color = colors.caramel,
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(6.dp)
                             .background(colors.surface.copy(alpha = 0.82f), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
                 Box(
@@ -198,36 +216,41 @@ private fun AlarmStyleCard(
                                 listOf(Color.Transparent, colors.surface.copy(alpha = 0.94f)),
                             ),
                         )
-                        .padding(10.dp),
+                        .padding(8.dp),
                 ) {
                     Column {
                         Text(
                             style.displayName,
                             color = colors.ink,
-                            style = SugarText.topTitle.copy(fontSize = 15.sp),
+                            style = SugarText.topTitle.copy(fontSize = 13.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             style.description,
                             color = colors.ink2,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (selected) "已用于下一次提醒" else "点卡片使用",
+                    if (selected) "使用中" else "点卡片使用",
                     color = if (selected) colors.caramel else colors.ink2,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     onClick = onPreview,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                 ) {
-                    Text("全屏预览", color = colors.caramel, fontSize = 12.sp)
+                    Text("预览", color = colors.caramel, fontSize = 11.sp)
                 }
             }
         }
@@ -326,11 +349,10 @@ private fun AlarmStylePreviewDialog(
                         style = SugarText.mono.copy(fontSize = 13.sp),
                     )
                     Spacer(Modifier.weight(0.58f))
-                    SugarPrimaryButton(
-                        text = if (celebrating) "糖化了…" else "按住糖块完成",
-                        onClick = { celebrating = true },
-                        enabled = !celebrating,
-                        modifier = Modifier.fillMaxWidth(),
+                    HoldToComplete(
+                        onComplete = { if (!celebrating) celebrating = true },
+                        label = if (celebrating) "糖化了…" else "按住糖块完成",
+                        size = 132.dp,
                     )
                     Spacer(Modifier.height(10.dp))
                     Row(
