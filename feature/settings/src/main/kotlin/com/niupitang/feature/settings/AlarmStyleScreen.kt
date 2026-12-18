@@ -46,7 +46,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.niupitang.core.design.alarm.AlarmTensionBar
+import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.alarm.AlarmVisualScene
 import com.niupitang.core.design.alarm.description
 import com.niupitang.core.design.alarm.displayName
@@ -59,6 +59,8 @@ import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
+import com.niupitang.domain.engine.AckMode
+import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.AlarmVisualStyle
 import kotlinx.coroutines.delay
 
@@ -140,7 +142,11 @@ fun AlarmStyleScreen(
     }
 
     previewStyle?.let { style ->
-        AlarmStylePreviewDialog(style = style, onDismiss = { previewStyle = null })
+        AlarmStylePreviewDialog(
+            style = style,
+            ackMode = StrengthPolicy.base(settings.defaultStrength).ackMode,
+            onDismiss = { previewStyle = null },
+        )
     }
 }
 
@@ -260,6 +266,7 @@ private fun AlarmStyleCard(
 @Composable
 private fun AlarmStylePreviewDialog(
     style: AlarmVisualStyle,
+    ackMode: AckMode,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
@@ -276,7 +283,7 @@ private fun AlarmStylePreviewDialog(
     )
     LaunchedEffect(celebrating) {
         if (celebrating) {
-            delay(1000)
+            delay(760)
             celebrating = false
         }
     }
@@ -288,101 +295,33 @@ private fun AlarmStylePreviewDialog(
         ),
     ) {
         Box(Modifier.fillMaxSize().background(colors.bg)) {
-            AlarmVisualScene(
+            AlarmFullscreenContent(
                 style = style,
                 attempt = 3,
                 tension = tension,
                 alertTint = false,
                 celebrating = celebrating,
+                ackMode = ackMode,
+                title = "09:30 吃药",
+                note = "吃完点完成；不点我会一直催",
+                nextNagText = "下一次催办 00:42",
+                snoozeMinutes = 10,
+                appLabel = null,
+                onComplete = { if (!celebrating) celebrating = true },
+                onSnooze = {},
+                onSkip = {},
+                onGiveUp = {},
+                onLaunchApp = {},
                 modifier = Modifier.fillMaxSize(),
+            )
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = 8.dp, end = 8.dp),
             ) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        .padding(horizontal = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("第 3 次 · 我还在", color = colors.ink2, fontSize = 13.sp)
-                    Spacer(Modifier.weight(0.42f))
-                    Text(
-                        "09:30 吃药",
-                        color = colors.ink,
-                        style = SugarText.largeTitle.copy(fontSize = 36.sp, lineHeight = 44.sp),
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "吃完点完成；不点我会一直催",
-                        color = colors.ink2,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "糖丝张力",
-                            color = colors.ink2,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "${(tension * 100).toInt()}%",
-                            color = colors.caramel,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    AlarmTensionBar(
-                        tension = tension,
-                        alertTint = false,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "下一次催办 00:42",
-                        color = colors.ink2,
-                        style = SugarText.mono.copy(fontSize = 13.sp),
-                    )
-                    Spacer(Modifier.weight(0.58f))
-                    HoldToComplete(
-                        onComplete = { if (!celebrating) celebrating = true },
-                        label = if (celebrating) "糖化了…" else "按住糖块完成",
-                        size = 132.dp,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        TextButton(onClick = {}) {
-                            Text("稍后 10 分钟", color = colors.caramel)
-                        }
-                        TextButton(onClick = {}) {
-                            Text("跳过今天", color = colors.ink2)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "预览页按钮仅演示，不会真的操作任务",
-                        color = colors.ink2,
-                        fontSize = 10.sp,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(top = 8.dp, end = 8.dp),
-                ) {
-                    Text("关闭预览", color = colors.ink2, fontSize = 12.sp)
-                }
+                Text("关闭预览", color = colors.ink2, fontSize = 12.sp)
             }
         }
     }

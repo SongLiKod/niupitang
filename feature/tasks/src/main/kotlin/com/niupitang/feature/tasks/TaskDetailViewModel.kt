@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.MuteWindow
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.Task
@@ -38,6 +40,7 @@ data class TaskDetailUiState(
     val now: Instant = Instant.now(),
     val loading: Boolean = true,
     val leaveRange: ClosedRange<LocalDate>? = null,
+    val activeMute: MuteWindow? = null,
 )
 
 sealed interface TaskDetailEffect {
@@ -52,6 +55,7 @@ class TaskDetailViewModel @Inject constructor(
     taskRepository: TaskRepository,
     logRepository: ReminderLogRepository,
     leaveRepository: LeaveRepository,
+    muteWindowRepository: MuteWindowRepository,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
     private val skipToday: SkipTodayUseCase,
@@ -68,7 +72,8 @@ class TaskDetailViewModel @Inject constructor(
         logRepository.observeForTask(taskId),
         leaveRepository.observeAll(),
         ticker,
-    ) { tasks, logs, leaves, now ->
+        muteWindowRepository.observeAll(),
+    ) { tasks, logs, leaves, now, mutes ->
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
         val plans = leaves.filter { taskId in it.taskIds && !it.endDate.isBefore(today) }
         val chosen = plans.firstOrNull { it.contains(today) } ?: plans.minByOrNull { it.startDate }
@@ -78,6 +83,7 @@ class TaskDetailViewModel @Inject constructor(
             now = now,
             loading = false,
             leaveRange = chosen?.let { it.startDate..it.endDate },
+            activeMute = mutes.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskDetailUiState())
 

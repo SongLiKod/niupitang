@@ -129,7 +129,7 @@ fun TaskDetailScreen(
                 contentPadding = PaddingValues(bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { DetailHero(task, state.now, state.leaveRange) }
+                item { DetailHero(task, state.now, state.leaveRange, state.activeMute) }
                 item {
                     ReminderReliabilityCard(
                         task.strengthLevel,
@@ -254,7 +254,12 @@ fun TaskDetailScreen(
 }
 
 @Composable
-private fun DetailHero(task: Task, now: java.time.Instant, leaveRange: ClosedRange<LocalDate>?) {
+private fun DetailHero(
+    task: Task,
+    now: java.time.Instant,
+    leaveRange: ClosedRange<LocalDate>?,
+    activeMute: com.niupitang.domain.model.MuteWindow?,
+) {
     val colors = LocalSugarColors.current
     SugarCard(
         Modifier
@@ -289,6 +294,18 @@ private fun DetailHero(task: Task, now: java.time.Instant, leaveRange: ClosedRan
                     color = colors.ink2,
                     fontSize = 12.sp,
                 )
+                if (activeMute != null && task.enabled &&
+                    task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                ) {
+                    Spacer(Modifier.height(3.dp))
+                    val endTime = activeMute.endAt.atZone(ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    Text(
+                        "静音中 · 至 $endTime 前不出声",
+                        color = colors.alert,
+                        fontSize = 12.sp,
+                    )
+                }
             }
             MascotSugar(
                 stretch = StrengthPolicy.base(task.strengthLevel).mascotStretch,

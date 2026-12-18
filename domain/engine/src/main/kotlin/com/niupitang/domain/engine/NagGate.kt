@@ -9,6 +9,9 @@ import java.time.Instant
 
 enum class Scene { NORMAL, CALLING, CAR_BT, OTHER_FULLSCREEN, CALENDAR_MEETING }
 
+/** 静音窗口内仍需要全屏/常驻提醒，但完全不出声、不振动的高重要性渠道。 */
+const val CHANNEL_ONGOING_SILENT = "alarm_ongoing_silent_v1"
+
 interface SceneDetector {
     suspend fun current(): Scene
 }
@@ -30,7 +33,7 @@ class NagGate(
         val mutedNow = runCatching {
             muteWindowRepository.activeAt(Instant.now(clock)).isNotEmpty()
         }.getOrDefault(false)
-        if (mutedNow) return GateResult.Silent(silentPlan(plan))
+        if (mutedNow) return GateResult.Silent(mutePlan(plan))
         val settings = settingsRepository.current()
         if (settings.quietHoursEnabled &&
             !task.forceLoud &&
@@ -47,6 +50,7 @@ class NagGate(
         }
     }
 
+    /** 会议中静默：保留通知，但不出声、不弹全屏、不拉起目标 App、不在解锁时复现。 */
     private fun silentPlan(plan: Presentation): Presentation = plan.copy(
         channelId = CHANNEL_PRE,
         sound = SoundMode.NONE,
@@ -54,5 +58,19 @@ class NagGate(
         fullScreen = false,
         showOnUnlock = false,
         launchApp = false,
+    )
+
+    /**
+     * 临时静音窗口：只禁音，不削弱提醒本身。
+     * 全屏、拉起目标应用、解锁复现和完成门槛都保留；改用无声无振动的高重要性渠道。
+     */
+    private fun mutePlan(plan: Presentation): Presentation = plan.copy(
+        channelId = if (plan.channelId == CHANNEL_PRE && !plan.fullScreen) {
+            CHANNEL_PRE
+        } else {
+            CHANNEL_ONGOING_SILENT
+        },
+        sound = SoundMode.NONE,
+        bypassDnd = false,
     )
 }

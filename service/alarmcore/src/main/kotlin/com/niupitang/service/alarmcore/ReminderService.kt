@@ -256,19 +256,8 @@ class ReminderService : Service() {
         if (ids.isEmpty()) return
         scope.launch {
             ids.forEach { taskId ->
-                val task = runCatching { taskRepository.get(taskId) }.getOrNull() ?: return@forEach
-                if (!task.enabled || task.state != TaskState.AWAITING_ACK) return@forEach
-                val attempt = activeAttempts[taskId] ?: 1
-                val plan = StrengthPolicy.presentation(task, attempt)
-                val gate = runCatching { nagGate.decide(task, plan) }.getOrNull() ?: return@forEach
-                when (gate) {
-                    is GateResult.Silent -> {
-                        // 提醒通知已经存在，保留即可；这里只负责立刻停声、收起全屏。
-                        ringtonePlayer.stop(taskId)
-                        activityLauncher.cancel(taskId)
-                    }
-                    is GateResult.Delay, is GateResult.Normal -> present(taskId)
-                }
+                runCatching { present(taskId) }
+                    .onFailure { logger.e(TAG, "reapply presentation failed", it) }
             }
         }
     }
@@ -298,10 +287,11 @@ class ReminderService : Service() {
             when (gate) {
                 is GateResult.Silent -> {
                     ringtonePlayer.stop(task.id)
-                    notificationFactory.notify(
-                        notificationFactory.notificationId(task.id),
-                        notificationFactory.ongoingNotification(task, gate.plan, attempt),
-                    )
+                    val notification = notificationFactory.ongoingNotification(task, gate.plan, attempt)
+                    val notificationId = notificationFactory.notificationId(task.id)
+                    activeNotifications[notificationId] = notification
+                    notificationFactory.notify(notificationId, notification)
+                    if (gate.plan.fullScreen) activityLauncher.show(task, attempt)
                 }
                 is GateResult.Normal -> {
                     ringtonePlayer.play(task.id, gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)

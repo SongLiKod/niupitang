@@ -31,7 +31,7 @@ class NagGateMuteTest {
     private val plan = StrengthPolicy.presentation(task, 1)
 
     @Test
-    fun `active mute window keeps reminder but removes sound and fullscreen`() = runBlocking {
+    fun `active mute window keeps fullscreen reminder but removes sound`() = runBlocking {
         coEvery { settingsRepository.current() } returns AppSettings(quietHoursEnabled = false)
         coEvery { muteWindowRepository.activeAt(any()) } returns listOf(
             MuteWindow(
@@ -48,10 +48,10 @@ class NagGateMuteTest {
         assertTrue(result is GateResult.Silent)
         val silent = (result as GateResult.Silent).plan
         assertEquals(SoundMode.NONE, silent.sound)
-        assertFalse(silent.fullScreen)
-        assertFalse(silent.launchApp)
+        assertTrue(silent.fullScreen)
+        assertTrue(silent.launchApp)
         assertFalse(silent.bypassDnd)
-        assertEquals(CHANNEL_PRE, silent.channelId)
+        assertEquals(CHANNEL_ONGOING_SILENT, silent.channelId)
     }
 
     @Test

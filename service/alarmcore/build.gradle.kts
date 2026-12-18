@@ -1,6 +1,7 @@
 plugins {
     id("niupitang.android.library")
     id("niupitang.android.hilt")
+    id("niupitang.android.compose")
 }
 
 android {
@@ -13,6 +14,7 @@ dependencies {
     implementation(project(":domain:usecase"))
     implementation(project(":data:repository"))
     implementation(project(":core:common"))
+    implementation(project(":core:design"))
     implementation(project(":service:launcher"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.process)

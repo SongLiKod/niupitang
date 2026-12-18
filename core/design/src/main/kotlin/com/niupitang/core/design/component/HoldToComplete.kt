@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,9 @@ fun TapToComplete(
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var fired by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) progress.snapTo(0f)
+    }
 
     Box(
         modifier
@@ -136,19 +140,27 @@ fun HoldToComplete(
     label: String = "按住完成",
     size: Dp = 132.dp,
     holdMillis: Int = 600,
+    enabled: Boolean = true,
 ) {
     val colors = LocalSugarColors.current
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var fired by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) progress.snapTo(0f)
+    }
 
     Box(
         modifier
             .size(size)
-            .background(colors.caramel.copy(alpha = 0.10f), CircleShape)
+            .background(
+                colors.caramel.copy(alpha = if (enabled) 0.10f else 0.05f),
+                CircleShape,
+            )
             .semantics { contentDescription = "长按 $label" }
-            .pointerInput(holdMillis) {
+            .pointerInput(holdMillis, enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         fired = false
@@ -175,7 +187,7 @@ fun HoldToComplete(
             val stroke = 5.dp.toPx()
             val radius = (this.size.minDimension - stroke) / 2f
             drawCircle(
-                color = colors.caramel.copy(alpha = 0.18f),
+                color = colors.caramel.copy(alpha = if (enabled) 0.18f else 0.10f),
                 radius = radius,
                 style = Stroke(width = stroke),
             )
@@ -192,7 +204,7 @@ fun HoldToComplete(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "完成",
-                color = colors.ink,
+                color = if (enabled) colors.ink else colors.ink2,
                 style = SugarText.countdownSmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
             )
             Text(

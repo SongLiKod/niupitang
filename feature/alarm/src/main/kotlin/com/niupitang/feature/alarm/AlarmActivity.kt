@@ -36,8 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AlarmDisplayState
 import com.niupitang.core.common.TimeText
-import com.niupitang.core.design.alarm.AlarmTensionBar
-import com.niupitang.core.design.alarm.AlarmVisualScene
+import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.SugarConfirmDialog
@@ -169,7 +168,6 @@ private fun AlarmScreen(
     onLaunchApp: () -> Unit,
     onFinish: () -> Unit,
 ) {
-    val colors = LocalSugarColors.current
     val task = state.task
     BackHandler { }
     var confirmSecond by remember { mutableStateOf(false) }
@@ -198,116 +196,32 @@ private fun AlarmScreen(
         }
     }
 
-    AlarmVisualScene(
+    AlarmFullscreenContent(
         style = state.settings.alarmVisualStyle,
         attempt = state.attempt,
         tension = tension,
         alertTint = presentation?.alertTint == true,
         celebrating = celebrating,
+        ackMode = ackMode,
+        title = task?.title ?: "提醒",
+        note = task?.note,
+        nextNagText = "下一次催办 ${TimeText.countdown(state.now.plusSeconds(nextNag), state.now)}",
+        snoozeMinutes = task?.snoozeMinutes ?: 10,
+        appLabel = task?.appLabel,
+        onComplete = {
+            if (ackMode == AckMode.HOLD_THEN_CONFIRM) {
+                confirmSecond = true
+            } else {
+                completeWithEffect()
+            }
+        },
+        onSnooze = onSnooze,
+        onSkip = onSkip,
+        onGiveUp = { confirmGiveUp = true },
+        onLaunchApp = onLaunchApp,
         modifier = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(18.dp))
-            Text(
-                text = "我还在，第 ${state.attempt} 次了",
-                color = colors.ink2,
-                fontSize = 13.sp,
-            )
-            Spacer(Modifier.weight(0.42f))
-            Text(
-                text = task?.title ?: "提醒",
-                color = colors.ink,
-                style = SugarText.largeTitle.copy(fontSize = 38.sp, lineHeight = 46.sp),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = task?.note?.takeIf { it.isNotBlank() } ?: "不点完成，它不走",
-                color = colors.ink2,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "糖丝张力",
-                    color = colors.ink2,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    "${(tension * 100).toInt()}%",
-                    color = if (presentation?.alertTint == true) colors.alert else colors.caramel,
-                    fontSize = 11.sp,
-                )
-            }
-            Spacer(Modifier.height(5.dp))
-            AlarmTensionBar(
-                tension = tension,
-                alertTint = presentation?.alertTint == true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "下一次催办 ${TimeText.countdown(state.now.plusSeconds(nextNag), state.now)}",
-                color = colors.ink2,
-                style = SugarText.mono.copy(fontSize = 13.sp),
-            )
-            Spacer(Modifier.weight(0.58f))
-            if (task?.appLabel != null) {
-                SugarOutlineButton(
-                    text = "打开${task.appLabel}，尝试进入相关页面",
-                    onClick = onLaunchApp,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = SugarIcons.Apps,
-                )
-                Spacer(Modifier.height(18.dp))
-            }
-            when (ackMode) {
-                AckMode.TAP -> TapToComplete(
-                    onComplete = completeWithEffect,
-                    label = "点一下完成",
-                    size = 132.dp,
-                    enabled = !celebrating,
-                )
-                AckMode.HOLD_600 -> HoldToComplete(
-                    onComplete = completeWithEffect,
-                    label = "按住糖块完成",
-                    size = 132.dp,
-                )
-                AckMode.HOLD_THEN_CONFIRM -> HoldToComplete(
-                    onComplete = { confirmSecond = true },
-                    label = "按住，再确认一次",
-                    size = 132.dp,
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                TextButton(onClick = onSnooze) {
-                    Text("稍后 ${task?.snoozeMinutes ?: 10} 分钟", color = colors.caramel)
-                }
-                TextButton(onClick = onSkip) {
-                    Text("跳过今天", color = colors.ink2)
-                }
-                TextButton(onClick = { confirmGiveUp = true }) {
-                    Text("今天别再响", color = colors.ink2)
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
+    )
+
     if (confirmSecond) {
         SugarConfirmDialog(
             title = "真的要完成了？",

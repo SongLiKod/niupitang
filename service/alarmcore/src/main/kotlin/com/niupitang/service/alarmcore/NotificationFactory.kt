@@ -16,6 +16,7 @@ import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.domain.engine.Presentation
 import com.niupitang.domain.engine.SoundMode
 import com.niupitang.domain.engine.CHANNEL_ONGOING
+import com.niupitang.domain.engine.CHANNEL_ONGOING_SILENT
 import com.niupitang.domain.engine.CHANNEL_PRE
 import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.Task
@@ -32,6 +33,11 @@ class NotificationFactory @Inject constructor(
 
     fun createChannels() {
         val ongoing = ongoingChannel(CHANNEL_ONGOING, "提醒进行中")
+        val ongoingSilent = ongoingChannel(CHANNEL_ONGOING_SILENT, "提醒进行中（静音）").apply {
+            description = "静音窗口内仍保留全屏与常驻提醒，但不出声、不振动"
+            enableVibration(false)
+            vibrationPattern = null
+        }
         val pre = NotificationChannel(
             CHANNEL_PRE,
             "预提醒",
@@ -110,6 +116,7 @@ class NotificationFactory @Inject constructor(
         manager.createNotificationChannels(
             listOf(
                 ongoing,
+                ongoingSilent,
                 pre,
                 digest,
                 health,

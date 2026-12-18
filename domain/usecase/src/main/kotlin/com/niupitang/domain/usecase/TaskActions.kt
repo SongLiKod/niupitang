@@ -1,5 +1,6 @@
 package com.niupitang.domain.usecase
 
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.ReminderChannel
 import com.niupitang.domain.model.ReminderLog
@@ -20,6 +21,7 @@ class CompleteTaskUseCase @Inject constructor(
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
     private val completionAnnouncer: TaskCompletionAnnouncer,
+    private val muteWindowRepository: MuteWindowRepository,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long, channel: ReminderChannel = ReminderChannel.NOTIFICATION) {
@@ -56,6 +58,11 @@ class CompleteTaskUseCase @Inject constructor(
         }
         taskRepository.update(finalTask)
         coordinator.schedule(finalTask)
-        runCatching { completionAnnouncer.announce(finalTask) }
+        val mutedNow = runCatching {
+            muteWindowRepository.activeAt(now).isNotEmpty()
+        }.getOrDefault(false)
+        if (!mutedNow) {
+            runCatching { completionAnnouncer.announce(finalTask) }
+        }
     }
 }

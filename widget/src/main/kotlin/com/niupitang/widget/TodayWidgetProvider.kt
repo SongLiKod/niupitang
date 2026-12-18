@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -32,8 +33,10 @@ class TodayWidgetProvider : AppWidgetProvider() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
             try {
+                val entry = WidgetEntryPoint.resolve(context)
                 val state = WidgetState.of(
-                    WidgetEntryPoint.resolve(context).taskRepository(),
+                    entry.taskRepository(),
+                    entry.muteWindowRepository(),
                     Instant.now(),
                 )
                 appWidgetIds.forEach { id ->
@@ -175,7 +178,7 @@ data class WidgetState(
     val seconds: Int = 0,
 ) {
     companion object {
-        fun of(repo: TaskRepository, now: Instant): WidgetState {
+        fun of(repo: TaskRepository, muteRepo: MuteWindowRepository, now: Instant): WidgetState {
             val tasks = repo.getEnabledSyncSafe()
             val pending = tasks.firstOrNull { it.state == TaskState.AWAITING_ACK }
             val upcoming = tasks
@@ -202,10 +205,17 @@ data class WidgetState(
             val seconds = (remaining % 60L).toInt()
             val due = pending != null || target == null || remaining <= 0L
             val rule = task.ruleSummary().takeIf { it.isNotBlank() } ?: "定时提醒"
+            val activeMute = runCatching {
+                kotlinx.coroutines.runBlocking { muteRepo.activeAt(now) }
+            }.getOrDefault(emptyList()).maxByOrNull { it.endAt }
+            val meta = activeMute?.let { window ->
+                val until = window.endAt.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+                "静音中 · 至 $until 不出声 · $rule"
+            } ?: rule
 
             return WidgetState(
                 title = task.title,
-                meta = rule,
+                meta = meta,
                 note = task.note?.trim()?.takeIf { it.isNotEmpty() },
                 time = time,
                 hasTask = true,
@@ -227,6 +237,7 @@ private fun TaskRepository.getEnabledSyncSafe(): List<Task> = runCatching {
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun taskRepository(): TaskRepository
+    fun muteWindowRepository(): MuteWindowRepository
     fun completeTask(): CompleteTaskUseCase
 
     companion object {

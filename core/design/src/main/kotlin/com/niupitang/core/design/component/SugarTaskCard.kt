@@ -21,13 +21,18 @@ import androidx.compose.ui.unit.sp
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
+import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private fun leaveDate(date: LocalDate): String = "${date.monthValue}月${date.dayOfMonth}日"
+
+internal fun muteUntilText(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
+    instant.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 @Composable
 fun SugarTaskCard(
@@ -38,6 +43,7 @@ fun SugarTaskCard(
     appLabel: String? = null,
     soundLabel: String? = null,
     leaveRange: ClosedRange<LocalDate>? = null,
+    muteWindow: MuteWindow? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
@@ -98,6 +104,19 @@ fun SugarTaskCard(
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val muted = muteWindow != null && task.enabled &&
+                        task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                    if (muted && muteWindow != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "静音中 · 至 ${muteUntilText(muteWindow.endAt)} 前不出声",
+                            color = colors.alert,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

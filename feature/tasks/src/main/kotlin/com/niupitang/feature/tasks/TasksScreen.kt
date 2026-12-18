@@ -164,6 +164,7 @@ fun TasksScreen(
                             appLabel = appLabel,
                             soundLabel = soundLabel,
                             leaveRange = state.leaveRanges[task.id],
+                            activeMute = state.activeMute,
                             onClick = { onOpenTask(task.id) },
                             onComplete = { pendingComplete = task },
                             onToggle = { pendingToggle = task },
@@ -299,6 +300,7 @@ private fun SwipeableTaskRow(
     appLabel: String?,
     soundLabel: String?,
     leaveRange: ClosedRange<java.time.LocalDate>?,
+    activeMute: com.niupitang.domain.model.MuteWindow?,
     onClick: () -> Unit,
     onComplete: () -> Unit,
     onToggle: () -> Unit,
@@ -353,6 +355,7 @@ private fun SwipeableTaskRow(
                 appLabel = appLabel,
                 soundLabel = soundLabel,
                 leaveRange = leaveRange,
+                muteWindow = activeMute,
                 trailing = {
                     TaskActionsMenu(
                         task = task,

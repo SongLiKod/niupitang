@@ -203,6 +203,7 @@ fun TodayScreen(
                         now = state.now,
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        muteWindow = state.activeMute,
                         onComplete = { viewModel.complete(task) },
                         onSnooze = { viewModel.snooze(task) },
                         onOpen = { onOpenTask(task.id) },
@@ -269,6 +270,7 @@ fun TodayScreen(
                         onClick = { onOpenTask(task.id) },
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        muteWindow = state.activeMute,
                         modifier = Modifier.padding(horizontal = SugarSpacing.page),
                     )
                 }
@@ -629,6 +631,7 @@ private fun PendingCard(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    muteWindow: com.niupitang.domain.model.MuteWindow?,
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
     onOpen: () -> Unit,
@@ -647,6 +650,15 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                if (muteWindow != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "静音中 · 至 ${formatMuteClock(muteWindow.endAt)} 前不出声",
+                        color = colors.alert,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
                 task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
                     Spacer(Modifier.height(3.dp))
                     Text(

@@ -3,6 +3,8 @@ package com.niupitang.feature.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.MuteWindow
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -38,6 +40,7 @@ data class TasksUiState(
     val now: Instant = Instant.now(),
     val globalSoundUri: String? = null,
     val leaveRanges: Map<Long, ClosedRange<LocalDate>> = emptyMap(),
+    val activeMute: MuteWindow? = null,
 ) {
     fun visible(): List<Task> = when (filter) {
         TaskFilter.ALL -> active + done + paused
@@ -59,6 +62,7 @@ class TasksViewModel @Inject constructor(
     private val toggleEnabled: ToggleTaskEnabledUseCase,
     private val deleteTask: DeleteTaskUseCase,
     leaveRepository: LeaveRepository,
+    muteWindowRepository: MuteWindowRepository,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(TaskFilter.ALL)
@@ -69,8 +73,12 @@ class TasksViewModel @Inject constructor(
         leaveRepository.observeAll(),
         filter,
         ticker,
-        settingsRepository.settings,
-    ) { tasks, leaves, selected, now, settings ->
+        combine(settingsRepository.settings, muteWindowRepository.observeAll()) { settings, mutes ->
+            settings to mutes
+        },
+    ) { tasks, leaves, selected, now, settingsAndMutes ->
+        val settings = settingsAndMutes.first
+        val muteWindows = settingsAndMutes.second
         val active = tasks.filter { it.enabled && it.state != TaskState.DONE && it.state != TaskState.ARCHIVED }
         val done = tasks.filter { it.state == TaskState.DONE || it.state == TaskState.ARCHIVED }
         val paused = tasks.filter {
@@ -93,6 +101,7 @@ class TasksViewModel @Inject constructor(
             now = now,
             globalSoundUri = settings.soundUri,
             leaveRanges = leaveRanges,
+            activeMute = muteWindows.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TasksUiState())
 
