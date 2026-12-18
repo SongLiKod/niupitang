@@ -647,6 +647,17 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "备注：$note",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 appLabel?.let {
                     Spacer(Modifier.height(3.dp))
                     Text(

@@ -89,6 +89,18 @@ fun SugarTaskCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val note = task.note?.trim()?.takeIf { it.isNotEmpty() }
+                    if (note != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "备注：$note",
+                            color = colors.ink2,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
                     val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
                     if (leave != null) {

@@ -276,15 +276,18 @@ private fun AlarmScreen(
                 AckMode.TAP -> TapToComplete(
                     onComplete = completeWithEffect,
                     label = "点一下完成",
+                    size = 132.dp,
                     enabled = !celebrating,
                 )
                 AckMode.HOLD_600 -> HoldToComplete(
                     onComplete = completeWithEffect,
-                    label = "按住完成",
+                    label = "按住糖块完成",
+                    size = 132.dp,
                 )
                 AckMode.HOLD_THEN_CONFIRM -> HoldToComplete(
                     onComplete = { confirmSecond = true },
                     label = "按住，再确认一次",
+                    size = 132.dp,
                 )
             }
             Spacer(Modifier.height(18.dp))

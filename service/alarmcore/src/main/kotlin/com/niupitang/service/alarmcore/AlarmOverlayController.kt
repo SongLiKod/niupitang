@@ -191,28 +191,17 @@ class AlarmOverlayController @Inject constructor(
 
         val completeHint = when (presentation.ackMode) {
             AckMode.HOLD_THEN_CONFIRM -> "按住，再确认一次"
-            AckMode.HOLD_600 -> "按住完成"
+            AckMode.HOLD_600 -> "按住糖块完成"
             AckMode.TAP -> "点一下完成"
         }
-        val complete = completeCircle(completeHint).apply {
+        val complete = SugarCompleteButtonView(
+            context = context,
+            hint = completeHint,
+            holdToComplete = presentation.ackMode != AckMode.TAP,
+        ) {
             when (presentation.ackMode) {
-                AckMode.HOLD_THEN_CONFIRM -> {
-                    setOnLongClickListener {
-                        confirmComplete(task, attempt)
-                        true
-                    }
-                    setOnClickListener { toast("糊住档要按住才能完成") }
-                }
-                AckMode.HOLD_600 -> {
-                    setOnLongClickListener {
-                        finish(ReminderAction.COMPLETE, task.id)
-                        true
-                    }
-                    setOnClickListener { toast("按住 0.6 秒才算完成") }
-                }
-                AckMode.TAP -> setOnClickListener {
-                    finish(ReminderAction.COMPLETE, task.id)
-                }
+                AckMode.HOLD_THEN_CONFIRM -> confirmComplete(task, attempt)
+                AckMode.HOLD_600, AckMode.TAP -> finish(ReminderAction.COMPLETE, task.id)
             }
         }
         column.addView(complete, completeButtonParams())
@@ -312,33 +301,8 @@ class AlarmOverlayController @Inject constructor(
         screenWakeLock = null
     }
 
-    private fun completeCircle(hint: String): FrameLayout = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(26, 200, 122, 51))
-            setStroke(dp(4), Color.argb(140, 200, 122, 51))
-        }
-        isClickable = true
-        contentDescription = if (hint.contains("按住")) "完成，$hint" else "完成"
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        column.addView(text("完成", 34f, INK, Typeface.NORMAL).apply { gravity = Gravity.CENTER })
-        column.addView(space(2))
-        column.addView(text(hint, 11f, INK2, Typeface.NORMAL).apply { gravity = Gravity.CENTER })
-        addView(
-            column,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER,
-            ),
-        )
-    }
-
     private fun completeButtonParams(): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(dp(140), dp(140)).apply {
+        LinearLayout.LayoutParams(dp(132), dp(132)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
         }
 

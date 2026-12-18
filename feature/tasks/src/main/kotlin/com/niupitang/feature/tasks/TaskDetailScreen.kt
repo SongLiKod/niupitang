@@ -141,6 +141,9 @@ fun TaskDetailScreen(
                         Text("规则", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
                         Spacer(Modifier.height(6.dp))
                         Text(task.ruleSummary(), color = colors.ink2, fontSize = 13.sp)
+                        task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                            Text("备注：$note", color = colors.ink2, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
                         if (task.maxOccurrences != null) {
                             Text("总次数 ${task.doneOccurrences}/${task.maxOccurrences}", color = colors.ink2, fontSize = 13.sp)
                         }

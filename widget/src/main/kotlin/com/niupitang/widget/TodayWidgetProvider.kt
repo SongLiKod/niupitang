@@ -82,6 +82,14 @@ class TodayWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.today_widget)
             views.setTextViewText(R.id.widget_title, state.title)
             views.setTextViewText(R.id.widget_meta, state.meta)
+            val note = state.note?.takeIf { it.isNotBlank() }
+            views.setViewVisibility(
+                R.id.widget_note,
+                if (note != null) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+            if (note != null) {
+                views.setTextViewText(R.id.widget_note, "备注：$note")
+            }
             views.setTextViewText(R.id.widget_time, state.time)
             views.setViewVisibility(
                 R.id.widget_time,
@@ -157,6 +165,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
 data class WidgetState(
     val title: String = "今天干净，糖没黏上任何事",
     val meta: String = "新建一件事，到点我会一直催",
+    val note: String? = null,
     val time: String = "--:--",
     val hasTask: Boolean = false,
     val due: Boolean = false,
@@ -197,6 +206,7 @@ data class WidgetState(
             return WidgetState(
                 title = task.title,
                 meta = rule,
+                note = task.note?.trim()?.takeIf { it.isNotEmpty() },
                 time = time,
                 hasTask = true,
                 due = due,
