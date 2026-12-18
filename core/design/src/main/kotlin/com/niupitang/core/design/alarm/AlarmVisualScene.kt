@@ -1,5 +1,14 @@
 package com.niupitang.core.design.alarm
 
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.graphics.PathMeasure
+import android.graphics.RectF
+import android.graphics.Region
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.util.LruCache
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -31,6 +40,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import java.time.LocalTime
 import kotlin.math.abs
@@ -71,6 +82,13 @@ val AlarmVisualStyle.displayName: String
         AlarmVisualStyle.ZODIAC_ROOSTER -> "生肖糖人 · 鸡"
         AlarmVisualStyle.ZODIAC_DOG -> "生肖糖人 · 狗"
         AlarmVisualStyle.ZODIAC_PIG -> "生肖糖人 · 猪"
+        AlarmVisualStyle.SUGAR_STARDUST_WORD -> "星尘聚字"
+        AlarmVisualStyle.SUGAR_HOLO_SCAN_WORD -> "全息扫描字"
+        AlarmVisualStyle.SUGAR_QUANTUM_WORD -> "量子呼吸字"
+        AlarmVisualStyle.SUGAR_STROKE_WORD -> "流光落笔字"
+        AlarmVisualStyle.SUGAR_ORBIT_WORD -> "星轨许愿字"
+        AlarmVisualStyle.SUGAR_NEON_MATRIX_WORD -> "霓虹矩阵字"
+        AlarmVisualStyle.SUGAR_MINIMAL_WORD -> "极简科幻字幕"
     }
 
 val AlarmVisualStyle.description: String
@@ -100,6 +118,13 @@ val AlarmVisualStyle.description: String
         AlarmVisualStyle.ZODIAC_ROOSTER -> "小公鸡糖人，鸡冠抖动迎着晨光"
         AlarmVisualStyle.ZODIAC_DOG -> "忠诚小狗糖人，垂耳摇晃守着你"
         AlarmVisualStyle.ZODIAC_PIG -> "圆滚滚小猪糖人，慢悠悠呼吸吐泡泡"
+        AlarmVisualStyle.SUGAR_STARDUST_WORD -> "糖晶星尘汇聚成吉利字，停留后化作糖屑散开"
+        AlarmVisualStyle.SUGAR_HOLO_SCAN_WORD -> "全息扫描线逐行点亮祝福字，再被光带擦除"
+        AlarmVisualStyle.SUGAR_QUANTUM_WORD -> "模糊糖影缓慢聚焦成字，呼吸发光后留下残像"
+        AlarmVisualStyle.SUGAR_STROKE_WORD -> "金色糖丝化笔逐笔写出祝福，再拉丝消散"
+        AlarmVisualStyle.SUGAR_ORBIT_WORD -> "糖晶星轨环绕许愿字，流星划过慢慢隐去"
+        AlarmVisualStyle.SUGAR_NEON_MATRIX_WORD -> "透视糖网格与霓虹光柱拼出祝福字"
+        AlarmVisualStyle.SUGAR_MINIMAL_WORD -> "克制的科幻字幕：细线展开、字距呼吸、缓慢淡出"
     }
 
 private val AlarmVisualStyle.singleZodiacIndex: Int?
@@ -289,6 +314,27 @@ fun AlarmVisualScene(
                         intense = intense,
                         compact = compact,
                     )
+
+                AlarmVisualStyle.SUGAR_STARDUST_WORD ->
+                    drawStardustWordScene(colors, attempt, effectiveTension, phase, intense, compact)
+
+                AlarmVisualStyle.SUGAR_HOLO_SCAN_WORD ->
+                    drawHoloScanWordScene(colors, attempt, effectiveTension, phase, intense, compact)
+
+                AlarmVisualStyle.SUGAR_QUANTUM_WORD ->
+                    drawQuantumWordScene(colors, attempt, effectiveTension, phase, breathe, intense, compact)
+
+                AlarmVisualStyle.SUGAR_STROKE_WORD ->
+                    drawFlowingStrokeWordScene(colors, attempt, effectiveTension, phase, intense, compact)
+
+                AlarmVisualStyle.SUGAR_ORBIT_WORD ->
+                    drawOrbitWishWordScene(colors, attempt, effectiveTension, phase, intense, compact)
+
+                AlarmVisualStyle.SUGAR_NEON_MATRIX_WORD ->
+                    drawNeonMatrixWordScene(colors, attempt, effectiveTension, phase, intense, compact)
+
+                AlarmVisualStyle.SUGAR_MINIMAL_WORD ->
+                    drawMinimalWordScene(colors, attempt, effectiveTension, phase, intense, compact)
             }
             if (celebration > 0.001f) drawCelebration(colors, celebration, compact)
         }
@@ -2598,6 +2644,1492 @@ private fun lighten(color: Color): Color =
         blue = (color.blue * 0.35f + 0.65f).coerceIn(0f, 1f),
         alpha = 0.55f,
     )
+
+private const val WORD_CYCLE_MS = 6800L
+private const val SUGAR_DEEP_OUTLINE = 0xFF5C2E0D
+private val STARDUST_WORDS = listOf("平平安安", "一帆风顺", "岁岁平安", "万事顺遂")
+private val HOLO_WORDS = listOf("出入平安", "一路顺风", "好运连连", "诸事皆宜")
+private val QUANTUM_WORDS = listOf("元气满满", "今天超棒", "未来可期", "心想事成")
+private val STROKE_WORDS = listOf("一帆风顺", "前程似锦", "蒸蒸日上", "得偿所愿")
+private val ORBIT_WORDS = listOf("心想事成", "得偿所愿", "喜乐安康", "平平安安")
+private val MATRIX_WORDS = listOf("诸事皆宜", "好运连连", "顺顺利利", "一夜好眠")
+private val MINIMAL_WORDS = listOf("平安顺遂", "一路平安", "好好休息", "记得开心")
+
+private data class SugarWordBeat(
+    val phrase: String,
+    val t: Float,
+    val enter: Float,
+    val exit: Float,
+    val shown: Float,
+    val cycle: Int,
+)
+
+private fun sugarWordBeat(phrases: List<String>, attempt: Int): SugarWordBeat {
+    val now = SystemClock.uptimeMillis()
+    val cycle = (now / WORD_CYCLE_MS).toInt()
+    val t = (now % WORD_CYCLE_MS).toFloat() / WORD_CYCLE_MS
+    val phrase = phrases[Math.floorMod(cycle + attempt, phrases.size)]
+    val enter = smooth01((t / 0.22f).coerceIn(0f, 1f))
+    val exit = if (t <= 0.65f) 1f else 1f - smooth01(((t - 0.65f) / 0.25f).coerceIn(0f, 1f))
+    val shown = if (t >= 0.92f) 0f else enter * exit
+    return SugarWordBeat(phrase, t, enter, exit, shown, cycle)
+}
+
+private fun smooth01(value: Float): Float {
+    val v = value.coerceIn(0f, 1f)
+    return v * v * (3f - 2f * v)
+}
+
+private fun lerpFloat(a: Float, b: Float, t: Float): Float = a + (b - a) * t
+
+private fun wordHash01(seed: Int): Float {
+    var x = seed * 374761393 + 668265263
+    x = (x xor (x ushr 13)) * 1274126177
+    x = x xor (x ushr 16)
+    val v = (x and 0x7fffffff) % 10000
+    return v / 10000f
+}
+
+private fun wordFontSize(width: Float, minSide: Float, compact: Boolean, length: Int, small: Boolean = false): Float {
+    val heightFactor = when {
+        small && compact -> 0.22f
+        small -> 0.17f
+        compact -> 0.30f
+        else -> 0.24f
+    }
+    return minOf(width * 0.84f / length.coerceAtLeast(1), minSide * heightFactor)
+}
+
+private fun springPop(p: Float): Float {
+    if (p <= 0f) return 0f
+    if (p >= 1f) return 1f
+    val c1 = 1.70158f
+    val c3 = c1 + 1f
+    val q = p - 1f
+    return (1f + c3 * q * q * q + c1 * q * q).coerceIn(0f, 1.32f)
+}
+
+private fun charEnterAt(t: Float, index: Int, stagger: Float = 0.06f, duration: Float = 0.22f): Float =
+    smooth01(((t - index * stagger) / duration).coerceIn(0f, 1f))
+
+private fun charExitAt(
+    t: Float,
+    index: Int,
+    count: Int,
+    stagger: Float = 0.045f,
+    duration: Float = 0.19f,
+): Float {
+    val start = 0.655f + index * stagger
+    return 1f - smooth01(((t - start) / duration).coerceIn(0f, 1f))
+}
+
+private class SugarGlyph(
+    val path: AndroidPath,
+    val width: Float,
+    val height: Float,
+    val contourPoints: List<Offset>,
+    val totalLength: Float,
+    val contourLengths: List<Float>,
+) {
+    /** 字形内部按糖块网格采样得到的局部坐标点，用于矩阵糖块样式。 */
+    val blockPoints: List<Offset> by lazy(LazyThreadSafetyMode.NONE) {
+        val out = ArrayList<Offset>()
+        val halfW = width / 2f
+        val halfH = height / 2f
+        val shifted = AndroidPath(path)
+        shifted.offset(halfW, halfH)
+        val region = Region()
+        val clip = Region(0, 0, (width + 4f).toInt().coerceAtLeast(1), (height + 4f).toInt().coerceAtLeast(1))
+        region.setPath(shifted, clip)
+        val step = (minOf(width, height) / 7f).coerceAtLeast(2f)
+        var y = step / 2f
+        while (y < height) {
+            var x = step / 2f
+            while (x < width) {
+                if (region.contains(x.toInt(), y.toInt())) out.add(Offset(x - halfW, y - halfH))
+                x += step
+            }
+            y += step
+        }
+        out
+    }
+}
+
+private val sugarGlyphCache = LruCache<String, SugarGlyph>(128)
+
+private fun sugarGlyph(
+    char: Char,
+    sizePx: Float,
+    family: String,
+    weight: Int,
+): SugarGlyph {
+    val key = "$char|${sizePx.toInt()}|$family|$weight"
+    sugarGlyphCache.get(key)?.let { return it }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = sizePx
+        typeface = Typeface.create(family, weight)
+        textAlign = Paint.Align.LEFT
+    }
+    val raw = AndroidPath()
+    paint.getTextPath(char.toString(), 0, 1, 0f, 0f, raw)
+    val bounds = RectF()
+    raw.computeBounds(bounds, true)
+    val path = AndroidPath(raw)
+    path.offset(-(bounds.left + bounds.right) / 2f, -(bounds.top + bounds.bottom) / 2f)
+
+    val lengths = ArrayList<Float>()
+    val measure = PathMeasure(path, false)
+    do {
+        lengths.add(measure.length)
+    } while (measure.nextContour())
+    val total = lengths.sum()
+
+    val points = ArrayList<Offset>()
+    if (total > 0.001f) {
+        val count = 32
+        val sampler = PathMeasure(path, false)
+        do {
+            val len = sampler.length
+            if (len > 0.001f) {
+                val n = maxOf(2, (count * (len / total)).toInt())
+                val pos = FloatArray(2)
+                for (j in 0 until n) {
+                    if (sampler.getPosTan(len * (j + 0.5f) / n, pos, null)) {
+                        points.add(Offset(pos[0], pos[1]))
+                    }
+                }
+            }
+        } while (sampler.nextContour())
+    }
+    val glyph = SugarGlyph(path, bounds.width(), bounds.height(), points, total, lengths)
+    sugarGlyphCache.put(key, glyph)
+    return glyph
+}
+
+private data class GlyphSlot(val glyph: SugarGlyph, val cx: Float)
+
+private fun glyphSlots(
+    phrase: String,
+    centerX: Float,
+    glyphSize: Float,
+    family: String,
+    weight: Int,
+    spacing: Float = 0.07f,
+): List<GlyphSlot> {
+    val glyphs = phrase.map { sugarGlyph(it, glyphSize, family, weight) }
+    val total = glyphs.sumOf { it.width.toDouble() }.toFloat() +
+        spacing * glyphSize * (glyphs.size - 1).coerceAtLeast(0)
+    var x = centerX - total / 2f
+    return glyphs.map { glyph ->
+        val slot = GlyphSlot(glyph, x + glyph.width / 2f)
+        x += glyph.width + spacing * glyphSize
+        slot
+    }
+}
+
+private fun newFillPaint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.FILL
+}
+
+private fun newOutlinePaint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeJoin = Paint.Join.ROUND
+    strokeCap = Paint.Cap.ROUND
+}
+
+private fun drawSugarGlyph(
+    canvas: Canvas,
+    glyph: SugarGlyph,
+    cx: Float,
+    cy: Float,
+    scaleX: Float = 1f,
+    scaleY: Float = 1f,
+    rotation: Float = 0f,
+    skewX: Float = 0f,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f,
+    fillColor: Color?,
+    fillAlpha: Float = 1f,
+    fillFraction: Float = 1f,
+    outlineColor: Color,
+    outlineAlpha: Float = 1f,
+    outlineWidth: Float,
+    highlightColor: Color = Color.White,
+    highlightAlpha: Float = 0f,
+    glowColor: Color = Color.Transparent,
+    glowAlpha: Float = 0f,
+    glowWidth: Float = 0f,
+    fillPaint: Paint,
+    outlinePaint: Paint,
+    drawOutline: Boolean = true,
+    opacityScale: Float = 1f,
+) {
+    val scaleAlpha = opacityScale.coerceIn(0f, 1f)
+    if (fillAlpha * scaleAlpha <= 0.001f && outlineAlpha * scaleAlpha <= 0.001f) return
+    canvas.save()
+    canvas.translate(cx + offsetX, cy + offsetY)
+    if (rotation != 0f) canvas.rotate(rotation)
+    if (scaleX != 1f || scaleY != 1f) canvas.scale(scaleX, scaleY)
+    if (skewX != 0f) canvas.skew(skewX, 0f)
+    val halfW = glyph.width / 2f
+    val halfH = glyph.height / 2f
+
+    if (glowAlpha > 0.001f && glowWidth > 0f) {
+        outlinePaint.style = Paint.Style.STROKE
+        outlinePaint.strokeWidth = glowWidth
+        outlinePaint.color = glowColor.copy(alpha = (glowAlpha * scaleAlpha).coerceIn(0f, 1f)).toArgb()
+        canvas.drawPath(glyph.path, outlinePaint)
+    }
+
+    if (fillColor != null && fillAlpha > 0.001f && fillFraction > 0.001f) {
+        fillPaint.style = Paint.Style.FILL
+        fillPaint.color = fillColor.copy(alpha = (fillAlpha * scaleAlpha).coerceIn(0f, 1f)).toArgb()
+        val fraction = fillFraction.coerceIn(0f, 1f)
+        if (fraction >= 0.999f) {
+            canvas.drawPath(glyph.path, fillPaint)
+        } else {
+            canvas.save()
+            val fillTop = halfH - glyph.height * fraction
+            canvas.clipRect(-halfW - outlineWidth, fillTop, halfW + outlineWidth, halfH + outlineWidth)
+            canvas.drawPath(glyph.path, fillPaint)
+            canvas.restore()
+            // 缓慢填充时液面高光
+            fillPaint.style = Paint.Style.STROKE
+            fillPaint.strokeWidth = maxOf(1.2f, outlineWidth * 0.32f)
+            fillPaint.color = Color.White.copy(alpha = (0.50f * fillAlpha * scaleAlpha * fraction).coerceIn(0f, 1f)).toArgb()
+            canvas.save()
+            canvas.clipPath(glyph.path)
+            canvas.drawLine(-halfW, fillTop, halfW, fillTop, fillPaint)
+            canvas.restore()
+        }
+        if (highlightAlpha > 0.001f) {
+            canvas.save()
+            canvas.clipPath(glyph.path)
+            fillPaint.style = Paint.Style.FILL
+            fillPaint.color = highlightColor.copy(alpha = (highlightAlpha * scaleAlpha).coerceIn(0f, 1f)).toArgb()
+            canvas.drawOval(
+                -halfW + glyph.width * 0.10f,
+                -halfH + glyph.height * 0.04f,
+                -halfW + glyph.width * 0.64f,
+                -halfH + glyph.height * 0.34f,
+                fillPaint,
+            )
+            canvas.drawCircle(
+                -halfW + glyph.width * 0.26f,
+                -halfH + glyph.height * 0.20f,
+                glyph.width * 0.085f,
+                fillPaint,
+            )
+            canvas.restore()
+        }
+    }
+
+    if (drawOutline && outlineAlpha > 0.001f && outlineWidth > 0f) {
+        outlinePaint.style = Paint.Style.STROKE
+        outlinePaint.strokeWidth = outlineWidth
+        outlinePaint.color = outlineColor.copy(alpha = (outlineAlpha * scaleAlpha).coerceIn(0f, 1f)).toArgb()
+        canvas.drawPath(glyph.path, outlinePaint)
+    }
+    canvas.restore()
+}
+
+private fun trimmedGlyphPath(glyph: SugarGlyph, progress: Float): AndroidPath {
+    val out = AndroidPath()
+    val p = progress.coerceIn(0f, 1f)
+    if (p <= 0.001f) return out
+    if (p >= 0.999f) {
+        out.set(glyph.path)
+        return out
+    }
+    var remaining = glyph.totalLength * p
+    val measure = PathMeasure(glyph.path, false)
+    do {
+        val len = measure.length
+        if (len > 0.001f && remaining > 0.001f) {
+            val take = minOf(remaining, len)
+            val part = AndroidPath()
+            if (measure.getSegment(0f, take, part, true)) {
+                out.addPath(part)
+            }
+            remaining -= take
+        }
+    } while (remaining > 0.001f && measure.nextContour())
+    return out
+}
+
+private fun glyphPointAt(glyph: SugarGlyph, progress: Float): Offset {
+    val points = glyph.contourPoints
+    if (points.isEmpty()) return Offset.Zero
+    val idx = ((points.size - 1) * progress.coerceIn(0f, 1f)).toInt().coerceIn(0, points.size - 1)
+    return points[idx]
+}
+
+private fun DrawScope.drawStardustWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(STARDUST_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val glow = if (intense) colors.caramel else colors.malt
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.96f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.05f)
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+    val totalW = (slots.last().cx + slots.last().glyph.width / 2f) -
+        (slots.first().cx - slots.first().glyph.width / 2f)
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(glow.copy(alpha = beat.shown * (0.12f + 0.08f * tension)), Color.Transparent),
+            center = center,
+            radius = totalW * 0.68f + glyphSize,
+        ),
+        radius = totalW * 0.68f + glyphSize,
+        center = center,
+    )
+    drawArc(
+        color = glow.copy(alpha = beat.shown * 0.20f),
+        startAngle = phase * 360f,
+        sweepAngle = 245f,
+        useCenter = false,
+        topLeft = Offset(center.x - totalW * 0.64f, center.y - glyphSize * 0.72f),
+        size = Size(totalW * 1.28f, glyphSize * 1.44f),
+        style = Stroke(width = (if (compact) 1f else 1.4f).dp.toPx(), cap = StrokeCap.Round),
+    )
+    drawArc(
+        color = accent.copy(alpha = beat.shown * 0.14f),
+        startAngle = -phase * 280f + 120f,
+        sweepAngle = 165f,
+        useCenter = false,
+        topLeft = Offset(center.x - totalW * 0.50f, center.y - glyphSize * 0.55f),
+        size = Size(totalW * 1.00f, glyphSize * 1.10f),
+        style = Stroke(width = (if (compact) 0.8f else 1.1f).dp.toPx(), cap = StrokeCap.Round),
+    )
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val enterRaw = ((beat.t - idx * 0.065f) / 0.22f).coerceIn(0f, 1f)
+        val enter = smooth01(enterRaw)
+        val pop = springPop(enterRaw)
+        val exit = charExitAt(beat.t, idx, slots.size)
+        if (enter <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val visible = enter * exit
+        val idle = phase * TWO_PI * 1.25f + idx * 1.37f
+        val idleSin = sin(idle).toFloat()
+        val bobY = idleSin * glyphSize * 0.045f
+        val sx = (0.28f + 0.72f * pop) * (1f + 0.025f * idleSin)
+        val sy = (0.28f + 0.72f * pop) * (1f - 0.025f * idleSin)
+        val rot = (1f - enter) * (idx - (slots.size - 1) / 2f) * 18f +
+            sin(phase * TWO_PI + idx * 0.9f).toFloat() * 4.5f
+        val offX = (1f - enter) * (idx - (slots.size - 1) / 2f) * glyphSize * 0.08f +
+            sin(idle * 0.7f).toFloat() * glyphSize * 0.02f
+        val offY = (1f - enter) * (-glyphSize * 0.34f) + bobY
+        val fillFraction = smooth01(((beat.t - idx * 0.065f - 0.10f) / 0.20f).coerceIn(0f, 1f))
+
+        // 沿字形轮廓的糖晶粒子：聚拢成字、停留闪烁、消散时离开字形
+        val contour = glyph.contourPoints
+        if (contour.isNotEmpty()) {
+            val sampleCount = if (compact) 6 else 10
+            repeat(sampleCount) { p ->
+                val pointIndex = ((p * contour.size / sampleCount + idx * 7 + beat.cycle * 3) % contour.size)
+                val local = contour[pointIndex]
+                val targetX = slot.cx + offX + local.x * sx
+                val targetY = center.y + offY + local.y * sy
+                val angle = wordHash01(p * 13 + idx * 31 + beat.cycle) * TWO_PI
+                val spread = glyphSize * (if (compact) 0.20f else 0.30f) *
+                    (1f + wordHash01(p + idx * 5) * 0.65f)
+                val exitP = 1f - exit
+                val px = targetX + cos(angle) * spread * ((1f - enter) + exitP * 1.45f)
+                val py = targetY + sin(angle) * spread * ((1f - enter) + exitP * 1.45f) +
+                    exitP * exitP * glyphSize * 0.12f
+                val twinkle = 0.6f + 0.4f * sin(phase * TWO_PI * 2f + p * 1.2f + idx).toFloat()
+                val alpha = visible * (0.25f + 0.55f * twinkle)
+                val color = if (p % 3 == 0) glow else accent
+                val radius = minSide * (if (compact) 0.0085f else 0.0042f) *
+                    (0.7f + wordHash01(p * 7 + idx) * 0.8f)
+                val pos = Offset(px, py)
+                when (p % 4) {
+                    0 -> drawFrostSparkle(
+                        center = pos,
+                        radius = radius * 2.5f,
+                        color = color.copy(alpha = alpha),
+                        strokeWidth = maxOf(1f, minSide * 0.0016f),
+                    )
+                    1 -> rotate(degrees = phase * 180f + idx * 32f + p * 17f, pivot = pos) {
+                        drawRoundRect(
+                            color = color.copy(alpha = alpha),
+                            topLeft = Offset(px - radius * 1.25f, py - radius * 0.45f),
+                            size = Size(radius * 2.5f, radius * 0.9f),
+                            cornerRadius = CornerRadius(radius * 0.3f, radius * 0.3f),
+                        )
+                    }
+                    else -> drawCircle(color = color.copy(alpha = alpha), radius = radius, center = pos)
+                }
+            }
+        }
+
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = sx,
+            scaleY = sy,
+            rotation = rot,
+            offsetX = offX,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.84f * exit,
+            fillFraction = fillFraction,
+            outlineColor = deep,
+            outlineAlpha = 0.96f * exit,
+            outlineWidth = glyphSize * 0.075f,
+            highlightColor = Color.White,
+            highlightAlpha = 0.34f * visible,
+            glowColor = glow,
+            glowAlpha = 0.28f * exit,
+            glowWidth = glyphSize * 0.16f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+    }
+}
+
+private fun DrawScope.drawHoloScanWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(HOLO_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val holo = Color(0xFF7DE7F0)
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.92f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.075f)
+    val totalLeft = slots.first().cx - slots.first().glyph.width / 2f
+    val totalRight = slots.last().cx + slots.last().glyph.width / 2f
+    val totalW = totalRight - totalLeft
+    val boxW = totalW + glyphSize * 0.95f
+    val boxH = glyphSize * 1.72f
+    val boxLeft = center.x - boxW / 2f
+    val boxRight = center.x + boxW / 2f
+    val boxTop = center.y - boxH / 2f
+    val boxBottom = center.y + boxH / 2f
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+    val frameAlpha = beat.shown * (if (compact) 0.46f else 0.30f)
+
+    drawRoundRect(
+        color = holo.copy(alpha = frameAlpha * 0.42f),
+        topLeft = Offset(boxLeft, boxTop),
+        size = Size(boxW, boxH),
+        cornerRadius = CornerRadius(glyphSize * 0.12f, glyphSize * 0.12f),
+        style = Stroke(width = (if (compact) 0.9f else 1.2f).dp.toPx()),
+    )
+    // HUD 四角支架
+    val bracket = glyphSize * 0.32f
+    for (x in listOf(boxLeft, boxRight)) {
+        for (y in listOf(boxTop, boxBottom)) {
+            val dx = if (x == boxLeft) 1f else -1f
+            val dy = if (y == boxTop) 1f else -1f
+            drawLine(holo.copy(alpha = frameAlpha), Offset(x, y), Offset(x + dx * bracket, y), strokeWidth = 1.8.dp.toPx())
+            drawLine(holo.copy(alpha = frameAlpha), Offset(x, y), Offset(x, y + dy * bracket), strokeWidth = 1.8.dp.toPx())
+        }
+    }
+    repeat(4) { row ->
+        val y = boxTop + boxH * (row + 0.5f) / 4f
+        drawLine(
+            holo.copy(alpha = frameAlpha * 0.20f),
+            Offset(boxLeft + glyphSize * 0.12f, y),
+            Offset(boxRight - glyphSize * 0.12f, y),
+            strokeWidth = 1.dp.toPx(),
+        )
+    }
+    repeat(8) { col ->
+        val x = boxLeft + boxW * (col + 0.5f) / 8f
+        drawLine(
+            holo.copy(alpha = frameAlpha * 0.14f + 0.02f * tension),
+            Offset(x, boxTop + glyphSize * 0.12f),
+            Offset(x, boxBottom - glyphSize * 0.12f),
+            strokeWidth = 1.dp.toPx(),
+        )
+    }
+
+    // 横向扫描光带：随逐字投影从左向右推进
+    val scanP = smooth01((beat.t / 0.42f).coerceIn(0f, 1f))
+    val scanX = lerpFloat(totalLeft - glyphSize * 0.25f, totalRight + glyphSize * 0.25f, scanP)
+    if (beat.t < 0.68f) {
+        val scanAlpha = beat.shown * 0.78f
+        drawLine(
+            color = holo.copy(alpha = scanAlpha * 0.28f),
+            start = Offset(scanX, boxTop - glyphSize * 0.18f),
+            end = Offset(scanX, boxBottom + glyphSize * 0.18f),
+            strokeWidth = (if (compact) 3.2f else 5.2f).dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = Color.White.copy(alpha = scanAlpha),
+            start = Offset(scanX, boxTop),
+            end = Offset(scanX, boxBottom),
+            strokeWidth = (if (compact) 1.1f else 1.5f).dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        repeat(if (compact) 4 else 8) { i ->
+            val py = lerpFloat(boxTop, boxBottom, wordHash01(i * 9 + beat.cycle))
+            drawCircle(
+                color = holo.copy(alpha = scanAlpha * 0.65f),
+                radius = minSide * (if (compact) 0.004f else 0.0028f) * (0.7f + (i % 3) * 0.4f),
+                center = Offset(scanX + (wordHash01(i + 3) - 0.5f) * glyphSize * 0.28f, py),
+            )
+        }
+    }
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val enterRaw = ((beat.t - idx * 0.055f) / 0.21f).coerceIn(0f, 1f)
+        val enter = smooth01(enterRaw)
+        val pop = springPop(smooth01(enterRaw))
+        val exit = charExitAt(beat.t, idx, slots.size)
+        if (enter <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val visible = enter * exit
+        val flipX = maxOf(0.08f, kotlin.math.abs(cos((1f - enter) * (PI.toFloat() / 2f))))
+        val scaleX = flipX * (if (enterRaw > 0.96f) pop.coerceAtMost(1.08f) else 1f)
+        val scaleY = (0.88f + 0.12f * enter) * exit.coerceAtLeast(0.2f)
+        val glitchBase = (1f - enter) * 0.9f + (1f - exit) * 0.65f
+        val glitchIdle = 0.25f + 0.25f * sin(phase * TWO_PI * 3f + idx * 1.9f).toFloat()
+        val skewX = sin(phase * TWO_PI * 3.4f + idx) * 0.07f * (glitchBase + glitchIdle * 0.35f)
+        val rot = (1f - enter) * (if (idx % 2 == 0) 12f else -12f) +
+            sin(phase * TWO_PI + idx * 0.8f).toFloat() * 2f
+        val offX = sin(phase * TWO_PI * 4f + idx * 2.1f).toFloat() * glyphSize * 0.035f * (1f - enter + 0.25f)
+        val offY = (1f - enter) * glyphSize * 0.12f +
+            sin(phase * TWO_PI * 1.2f + idx * 1.3f).toFloat() * glyphSize * 0.025f
+        val fillFraction = smooth01(((beat.t - idx * 0.055f - 0.08f) / 0.20f).coerceIn(0f, 1f))
+
+        // 全息青色与焦糖色色散残影
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            rotation = rot,
+            offsetX = offX - glyphSize * 0.028f,
+            offsetY = offY,
+            fillColor = holo,
+            fillAlpha = 0.22f * visible,
+            fillFraction = fillFraction,
+            outlineColor = holo,
+            outlineAlpha = 0.30f * visible,
+            outlineWidth = glyphSize * 0.05f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+            drawOutline = true,
+        )
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            rotation = rot,
+            offsetX = offX + glyphSize * 0.028f,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.20f * visible,
+            fillFraction = fillFraction,
+            outlineColor = accent,
+            outlineAlpha = 0.24f * visible,
+            outlineWidth = glyphSize * 0.05f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+            drawOutline = true,
+        )
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            rotation = rot,
+            skewX = skewX,
+            offsetX = offX,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.72f * exit * enter,
+            fillFraction = fillFraction,
+            outlineColor = deep,
+            outlineAlpha = 0.92f * visible,
+            outlineWidth = glyphSize * 0.072f,
+            highlightColor = Color.White,
+            highlightAlpha = (0.24f + 0.16f * enter) * visible,
+            glowColor = holo,
+            glowAlpha = 0.26f * visible,
+            glowWidth = glyphSize * 0.14f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+    }
+}
+
+private fun DrawScope.drawQuantumWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    breathe: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(QUANTUM_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val highlight = if (intense) colors.caramel else colors.malt
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.95f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.085f)
+    val totalW = (slots.last().cx + slots.last().glyph.width / 2f) -
+        (slots.first().cx - slots.first().glyph.width / 2f)
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+    val sizeVariations = floatArrayOf(1.05f, 0.94f, 1.03f, 0.96f)
+    val yVariations = floatArrayOf(-0.04f, 0.035f, -0.02f, 0.045f)
+
+    repeat(3) { i ->
+        val wave = ((phase + i * 0.31f) % 1f)
+        val rx = totalW * (0.42f + 0.52f * wave)
+        val ry = glyphSize * (0.42f + 0.46f * wave)
+        drawOval(
+            color = accent.copy(alpha = beat.shown * (1f - wave) * 0.22f),
+            topLeft = Offset(center.x - rx, center.y - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = (if (compact) 1f else 1.4f).dp.toPx()),
+        )
+    }
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val raw = ((beat.t - idx * 0.065f) / 0.24f).coerceIn(0f, 1f)
+        val focus = smooth01(raw)
+        val pop = springPop(focus)
+        val exit = charExitAt(beat.t, idx, slots.size)
+        if (focus <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val visible = focus * exit
+        val exitP = 1f - exit
+        val breathWave = sin(phase * TWO_PI * 1.2f + idx * 1.25f).toFloat()
+        val volume = sizeVariations[idx % sizeVariations.size]
+        val enterScale = lerpFloat(1.26f, 1f, focus) * (0.72f + 0.28f * pop)
+        val breathX = 1f + 0.052f * breathWave
+        val breathY = 1f - 0.045f * breathWave
+        val sx = volume * enterScale * breathX * (1f + exitP * 0.14f)
+        val sy = volume * enterScale * breathY * (1f - exitP * 0.83f)
+        val restY = yVariations[idx % yVariations.size] * glyphSize
+        val offY = restY + sin(phase * TWO_PI * 0.9f + idx * 1.4f).toFloat() * glyphSize * 0.035f +
+            exitP * glyphSize * 0.08f
+        val rot = (1f - focus) * (if (idx % 2 == 0) -14f else 14f) +
+            sin(phase * TWO_PI * 1.1f + idx * 1.1f).toFloat() * 4.5f
+        val blur = (1f - focus) * glyphSize * 0.075f + exitP * glyphSize * 0.045f
+        val fillFraction = smooth01(((beat.t - idx * 0.065f - 0.05f) / 0.22f).coerceIn(0f, 1f))
+
+        // 失焦残影
+        if (blur > 0.2f) {
+            repeat(if (compact) 4 else 6) { g ->
+                val angle = g * TWO_PI / (if (compact) 4 else 6) + phase * TWO_PI
+                drawSugarGlyph(
+                    canvas = canvas,
+                    glyph = glyph,
+                    cx = slot.cx,
+                    cy = center.y,
+                    scaleX = sx,
+                    scaleY = sy,
+                    rotation = rot,
+                    offsetX = cos(angle) * blur,
+                    offsetY = offY + sin(angle) * blur * 0.7f,
+                    fillColor = highlight,
+                    fillAlpha = 0.11f * visible,
+                    fillFraction = fillFraction,
+                    outlineColor = accent,
+                    outlineAlpha = 0.08f * visible,
+                    outlineWidth = glyphSize * 0.05f,
+                    fillPaint = fillPaint,
+                    outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+                )
+            }
+        }
+        // 色散重影
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = sx,
+            scaleY = sy,
+            rotation = rot,
+            offsetX = -glyphSize * 0.024f,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.20f * visible,
+            fillFraction = fillFraction,
+            outlineColor = accent,
+            outlineAlpha = 0.20f * visible,
+            outlineWidth = glyphSize * 0.045f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = sx,
+            scaleY = sy,
+            rotation = rot,
+            offsetX = glyphSize * 0.026f,
+            offsetY = offY - glyphSize * 0.01f,
+            fillColor = Color(0xFF77D8FF),
+            fillAlpha = 0.18f * visible,
+            fillFraction = fillFraction,
+            outlineColor = Color(0xFF77D8FF),
+            outlineAlpha = 0.18f * visible,
+            outlineWidth = glyphSize * 0.045f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = sx,
+            scaleY = sy,
+            rotation = rot,
+            offsetX = 0f,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.84f * exit,
+            fillFraction = fillFraction,
+            outlineColor = deep,
+            outlineAlpha = 0.94f * exit,
+            outlineWidth = glyphSize * 0.075f,
+            highlightColor = Color.White,
+            highlightAlpha = (0.30f + 0.12f * breathe) * visible,
+            glowColor = highlight,
+            glowAlpha = 0.24f * exit,
+            glowWidth = glyphSize * 0.15f,
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+    }
+}
+
+private fun DrawScope.drawFlowingStrokeWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(STROKE_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val glow = if (intense) colors.caramel else colors.malt
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val opacity = if (compact) 0.94f else 0.64f
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.96f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.095f)
+    val totalW = (slots.last().cx + slots.last().glyph.width / 2f) -
+        (slots.first().cx - slots.first().glyph.width / 2f)
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+
+    // 背景糖丝流线
+    repeat(3) { i ->
+        val path = Path().apply {
+            val startY = center.y + glyphSize * (0.58f + i * 0.14f)
+            moveTo(center.x - totalW * 0.62f, startY)
+            cubicTo(
+                center.x - totalW * 0.22f,
+                startY + sin(phase * TWO_PI + i * 1.2f).toFloat() * glyphSize * 0.16f,
+                center.x + totalW * 0.22f,
+                startY - sin(phase * TWO_PI + i * 1.5f).toFloat() * glyphSize * 0.16f,
+                center.x + totalW * 0.62f,
+                startY,
+            )
+        }
+        drawPath(
+            path = path,
+            color = glow.copy(alpha = beat.shown * (0.10f + 0.06f * tension)),
+            style = Stroke(width = (if (compact) 1f else 1.5f).dp.toPx(), cap = StrokeCap.Round),
+        )
+    }
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(glow.copy(alpha = beat.shown * (0.10f + 0.06f * tension)), Color.Transparent),
+            center = center,
+            radius = totalW * 0.65f + glyphSize,
+        ),
+        radius = totalW * 0.65f + glyphSize,
+        center = center,
+    )
+
+    val restOffsets = floatArrayOf(-0.035f, 0.03f, -0.02f, 0.04f)
+    val restRotations = floatArrayOf(-5f, 3.5f, -2.5f, 4.5f)
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val traceRaw = ((beat.t - idx * 0.07f) / 0.15f).coerceIn(0f, 1f)
+        val traceP = smooth01(traceRaw)
+        val fillFraction = smooth01(((beat.t - idx * 0.07f - 0.13f) / 0.22f).coerceIn(0f, 1f))
+        val exit = charExitAt(beat.t, idx, slots.size, stagger = 0.042f, duration = 0.20f)
+        if (traceRaw <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val melt = 1f - exit
+        val restY = restOffsets[idx % restOffsets.size] * glyphSize
+        val bob = sin(phase * TWO_PI * 1.05f + idx * 1.2f).toFloat() * glyphSize * 0.028f
+        val rot = restRotations[idx % restRotations.size] +
+            sin(phase * TWO_PI * 0.85f + idx * 1.1f).toFloat() * 1.9f
+        val sx = 1f - melt * 0.06f + melt * melt * 0.04f
+        val sy = 1f + melt * 0.28f
+        val offY = restY + bob + melt * glyphSize * 0.14f
+        val offX = sin(phase * TWO_PI * 0.9f + idx) * glyphSize * 0.018f
+        val halfW = glyph.width / 2f
+        val halfH = glyph.height / 2f
+
+        canvas.save()
+        canvas.translate(slot.cx + offX, center.y + offY)
+        canvas.rotate(rot)
+        canvas.scale(sx, sy)
+
+        if (traceRaw > 0.001f && (traceRaw < 0.999f || fillFraction <= 0.001f)) {
+            val trimmed = trimmedGlyphPath(glyph, traceP)
+            // 外层糖浆深色描边
+            outlinePaint.style = Paint.Style.STROKE
+            outlinePaint.strokeWidth = glyphSize * 0.095f
+            outlinePaint.color = deep.copy(alpha = 0.96f * exit * opacity).toArgb()
+            canvas.drawPath(trimmed, outlinePaint)
+            // 描边内侧发光
+            outlinePaint.strokeWidth = glyphSize * 0.045f
+            outlinePaint.color = Color.White.copy(alpha = 0.22f * exit * opacity).toArgb()
+            canvas.drawPath(trimmed, outlinePaint)
+
+            if (traceRaw < 0.999f) {
+                val brush = glyphPointAt(glyph, traceP)
+                fillPaint.style = Paint.Style.FILL
+                fillPaint.color = Color.White.copy(alpha = 0.22f * exit * opacity).toArgb()
+                canvas.drawCircle(brush.x, brush.y, glyphSize * 0.22f, fillPaint)
+                fillPaint.color = Color.White.copy(alpha = 0.88f * exit * opacity).toArgb()
+                canvas.drawCircle(brush.x, brush.y, glyphSize * 0.075f, fillPaint)
+                fillPaint.color = glow.copy(alpha = 0.65f * exit * opacity).toArgb()
+                canvas.drawCircle(brush.x, brush.y, glyphSize * 0.035f, fillPaint)
+                repeat(if (compact) 3 else 5) { spark ->
+                    val age = spark * 0.07f + (1f - traceP) * 0.15f
+                    fillPaint.color = glow.copy(alpha = (0.48f - age * 1.2f).coerceAtLeast(0f) * exit * opacity).toArgb()
+                    canvas.drawCircle(
+                        brush.x - glyphSize * (0.08f + spark * 0.06f),
+                        brush.y + sin(spark * 1.8f + phase * TWO_PI).toFloat() * glyphSize * 0.14f,
+                        glyphSize * (0.045f - age * 0.10f).coerceAtLeast(1f),
+                        fillPaint,
+                    )
+                }
+            }
+        } else if (traceRaw > 0.001f) {
+            // 外框已经勾好：糖浆从底部缓慢填充
+            if (fillFraction > 0.001f) {
+                canvas.save()
+                val fillTop = halfH - glyph.height * fillFraction
+                canvas.clipRect(-halfW - glyphSize * 0.16f, fillTop, halfW + glyphSize * 0.16f, halfH + glyphSize * 0.16f)
+                fillPaint.style = Paint.Style.FILL
+                fillPaint.color = accent.copy(alpha = 0.90f * exit * opacity).toArgb()
+                canvas.drawPath(glyph.path, fillPaint)
+                fillPaint.style = Paint.Style.STROKE
+                fillPaint.strokeWidth = glyphSize * 0.035f
+                fillPaint.color = Color.White.copy(alpha = 0.48f * fillFraction * exit * opacity).toArgb()
+                canvas.drawLine(-halfW, fillTop, halfW, fillTop, fillPaint)
+                canvas.restore()
+            }
+            // 糖体高光
+            if (fillFraction > 0.15f) {
+                canvas.save()
+                canvas.clipPath(glyph.path)
+                fillPaint.style = Paint.Style.FILL
+                fillPaint.color = Color.White.copy(alpha = 0.30f * fillFraction * exit * opacity).toArgb()
+                canvas.drawOval(
+                    -halfW + glyph.width * 0.10f,
+                    -halfH + glyph.height * 0.04f,
+                    -halfW + glyph.width * 0.62f,
+                    -halfH + glyph.height * 0.34f,
+                    fillPaint,
+                )
+                canvas.restore()
+            }
+            // 最后压上深色外框
+            outlinePaint.style = Paint.Style.STROKE
+            outlinePaint.strokeWidth = glyphSize * 0.092f
+            outlinePaint.color = deep.copy(alpha = 0.96f * exit * opacity).toArgb()
+            canvas.drawPath(glyph.path, outlinePaint)
+        }
+        canvas.restore()
+
+        // 融化时向下滴落的糖浆
+        if (melt > 0.02f) {
+            val drops = if (compact) 2 else 3
+            repeat(drops) { d ->
+                val dx = slot.cx + offX + (d - (drops - 1) / 2f) * glyph.width * 0.32f
+                val startY = center.y + offY + halfH * 0.62f
+                val fall = glyphSize * (0.45f + 0.75f * wordHash01(d * 7 + idx * 13 + beat.cycle))
+                val dropY = startY + melt * fall
+                drawLine(
+                    color = deep.copy(alpha = 0.75f * melt * opacity),
+                    start = Offset(dx, startY),
+                    end = Offset(dx, dropY),
+                    strokeWidth = maxOf(1.4f, glyphSize * 0.035f),
+                    cap = StrokeCap.Round,
+                )
+                drawCircle(
+                    color = accent.copy(alpha = 0.85f * melt * opacity),
+                    radius = maxOf(1.5f, glyphSize * 0.060f * (0.6f + melt * 0.4f)),
+                    center = Offset(dx, dropY),
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawOrbitWishWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(ORBIT_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val glow = if (intense) colors.caramel else colors.malt
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.94f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.10f)
+    val totalW = (slots.last().cx + slots.last().glyph.width / 2f) -
+        (slots.first().cx - slots.first().glyph.width / 2f)
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+
+    // 星轨
+    repeat(3) { ring ->
+        val rx = totalW * (0.66f + ring * 0.16f)
+        val ry = glyphSize * (0.60f + ring * 0.21f)
+        drawOval(
+            color = accent.copy(alpha = beat.shown * (0.14f + 0.04f * ring)),
+            topLeft = Offset(center.x - rx, center.y - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(
+                width = (if (compact) 0.9f else 1.3f).dp.toPx(),
+                cap = StrokeCap.Round,
+            ),
+        )
+        val angle = phase * TWO_PI * (if (ring % 2 == 0) 1f else -1f) + ring * 1.9f
+        val dot = Offset(center.x + cos(angle) * rx, center.y + sin(angle) * ry)
+        drawFrostSparkle(
+            center = dot,
+            radius = glyphSize * (0.11f + ring * 0.025f),
+            color = glow.copy(alpha = beat.shown * 0.70f),
+            strokeWidth = maxOf(1f, glyphSize * 0.018f),
+        )
+    }
+    repeat(if (compact) 10 else 24) { i ->
+        val angle = i * 2.39996f + phase * TWO_PI * 0.35f
+        val dist = totalW * (0.42f + 0.42f * wordHash01(i * 5 + 1))
+        val x = center.x + cos(angle) * dist
+        val y = center.y + sin(angle) * dist * 0.62f
+        val twinkle = 0.5f + 0.5f * sin(phase * TWO_PI * 2f + i * 1.3f).toFloat()
+        drawCircle(
+            color = (if (i % 3 == 0) glow else accent).copy(alpha = beat.shown * (0.16f + 0.30f * twinkle)),
+            radius = minSide * (if (compact) 0.0045f else 0.0028f) * (0.7f + (i % 4) * 0.25f),
+            center = Offset(x, y),
+        )
+    }
+
+    // 连接糖字的糖丝
+    val threadPath = Path()
+    slots.forEachIndexed { idx, slot ->
+        val y = center.y - glyphSize * 0.42f + sin(phase * TWO_PI + idx * 1.1f).toFloat() * glyphSize * 0.04f
+        if (idx == 0) threadPath.moveTo(slot.cx, y) else {
+            val prev = slots[idx - 1]
+            val sag = glyphSize * (0.12f + 0.05f * sin(phase * TWO_PI + idx).toFloat())
+            threadPath.cubicTo(
+                (prev.cx + slot.cx) / 2f, y + sag,
+                (prev.cx + slot.cx) / 2f, y + sag,
+                slot.cx, y,
+            )
+        }
+    }
+    drawPath(
+        path = threadPath,
+        color = glow.copy(alpha = beat.shown * 0.28f),
+        style = Stroke(width = (if (compact) 1f else 1.4f).dp.toPx(), cap = StrokeCap.Round),
+    )
+
+    val sizeVariations = floatArrayOf(1.03f, 0.95f, 1.04f, 0.97f)
+    val restOffsets = floatArrayOf(-0.05f, 0.03f, -0.02f, 0.055f)
+    val restRotations = floatArrayOf(-7f, 5f, -4f, 6f)
+    val cometAngle = phase * TWO_PI * 1.4f + 0.6f
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val enterRaw = ((beat.t - idx * 0.06f) / 0.24f).coerceIn(0f, 1f)
+        val enter = smooth01(enterRaw)
+        val pop = springPop(enterRaw)
+        val exit = charExitAt(beat.t, idx, slots.size)
+        if (enter <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val visible = enter * exit
+        val restY = restOffsets[idx % restOffsets.size] * glyphSize
+        val bob = sin(phase * TWO_PI * 1.0f + idx * 1.45f).toFloat() * glyphSize * 0.050f
+        val swing = sin(phase * TWO_PI * 1.12f + idx * 1.15f).toFloat()
+        val rot = restRotations[idx % restRotations.size] + swing * 4.5f +
+            (1f - enter) * (if (idx % 2 == 0) 16f else -16f)
+        val volume = sizeVariations[idx % sizeVariations.size]
+        val scale = (0.35f + 0.65f * pop) * volume * (0.82f + 0.18f * exit)
+        val offY = restY + bob + (1f - enter) * (-glyphSize * 0.16f)
+        val offX = (1f - enter) * (idx - 1.5f) * glyphSize * 0.06f
+        val fillFraction = smooth01(((beat.t - idx * 0.06f - 0.05f) / 0.22f).coerceIn(0f, 1f))
+        val cometDist = kotlin.math.hypot(
+            (slot.cx - center.x - cos(cometAngle) * totalW * 0.72f).toDouble(),
+            (center.y + offY - center.y - sin(cometAngle) * glyphSize * 0.58f).toDouble(),
+        ).toFloat()
+        val wake = (1f - (cometDist / (glyphSize * 1.9f)).coerceIn(0f, 1f))
+        val cometBoost = if (beat.t < 0.65f) wake * wake else 0f
+
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = slot.cx,
+            cy = center.y,
+            scaleX = scale,
+            scaleY = scale,
+            rotation = rot,
+            offsetX = offX,
+            offsetY = offY,
+            fillColor = accent,
+            fillAlpha = 0.84f * exit,
+            fillFraction = fillFraction,
+            outlineColor = deep,
+            outlineAlpha = 0.96f * exit,
+            outlineWidth = glyphSize * 0.075f,
+            highlightColor = Color.White,
+            highlightAlpha = (0.30f + 0.22f * cometBoost) * visible,
+            glowColor = glow,
+            glowAlpha = (0.22f + 0.18f * cometBoost) * exit,
+            glowWidth = glyphSize * (0.15f + 0.06f * cometBoost),
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+        // 每个字上方的小糖晶挂点
+        drawFrostSparkle(
+            center = Offset(slot.cx + offX, center.y + offY - glyphSize * 0.50f),
+            radius = glyphSize * 0.075f,
+            color = glow.copy(alpha = visible * 0.75f),
+            strokeWidth = maxOf(1f, glyphSize * 0.016f),
+        )
+        // 消散成星点
+        val exitP = 1f - exit
+        if (exitP > 0.05f) {
+            val contour = glyph.contourPoints
+            if (contour.isNotEmpty()) {
+                repeat(if (compact) 4 else 7) { p ->
+                    val local = contour[(p * 7 + idx * 5 + beat.cycle) % contour.size]
+                    val starAngle = p * 1.7f + idx * 2.1f
+                    val dist = glyphSize * exitP * (0.45f + wordHash01(p + idx * 9) * 0.45f)
+                    val px = slot.cx + offX + local.x * scale + cos(starAngle) * dist
+                    val py = center.y + offY + local.y * scale + sin(starAngle) * dist * 0.7f
+                    drawFrostSparkle(
+                        center = Offset(px, py),
+                        radius = glyphSize * 0.055f * (0.6f + exitP * 0.5f),
+                        color = (if (p % 2 == 0) glow else accent).copy(alpha = exitP * 0.78f),
+                        strokeWidth = maxOf(1f, glyphSize * 0.014f),
+                    )
+                }
+            }
+        }
+    }
+
+    // 流星沿轨道绕字滑行
+    val orbitX = totalW * 0.72f
+    val orbitY = glyphSize * 0.60f
+    val headX = center.x + cos(cometAngle) * orbitX
+    val headY = center.y + sin(cometAngle) * orbitY
+    for (tail in 0..7) {
+        val a = cometAngle - tail * 0.055f
+        val tx = center.x + cos(a) * orbitX
+        val ty = center.y + sin(a) * orbitY
+        val alpha = beat.shown * (1f - tail / 8f) * 0.55f
+        drawLine(
+            color = (if (tail < 2) Color.White else glow).copy(alpha = alpha),
+            start = Offset(tx, ty),
+            end = Offset(
+                lerpFloat(tx, headX, 0.92f),
+                lerpFloat(ty, headY, 0.92f),
+            ),
+            strokeWidth = (if (compact) 1f else 1.6f).dp.toPx() * (1f - tail * 0.08f),
+            cap = StrokeCap.Round,
+        )
+    }
+    drawCircle(
+        color = glow.copy(alpha = beat.shown * 0.30f),
+        radius = glyphSize * 0.17f,
+        center = Offset(headX, headY),
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = beat.shown * 0.92f),
+        radius = maxOf(2f, glyphSize * 0.052f),
+        center = Offset(headX, headY),
+    )
+}
+
+private fun DrawScope.drawNeonMatrixWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(MATRIX_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val glow = if (intense) colors.caramel else colors.malt
+    val cyan = Color(0xFF6FE8FF)
+    val magenta = Color(0xFFFF71C8)
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val opacity = if (compact) 0.94f else 0.64f
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length) * 0.90f
+    val slots = glyphSlots(beat.phrase, center.x, glyphSize, "sans-serif-black", Typeface.NORMAL, 0.085f)
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+
+    // 透视糖晶网格与矩阵光柱
+    val horizonY = size.height * (if (compact) 0.66f else 0.62f)
+    val vanishX = center.x
+    val vanishY = size.height * (if (compact) 0.36f else 0.30f)
+    val scroll = (SystemClock.uptimeMillis() % 2400L) / 2400f
+    repeat(if (compact) 4 else 6) { i ->
+        val p = ((i + scroll) / (if (compact) 4 else 6)) % 1f
+        val y = horizonY + (size.height - horizonY) * p
+        drawLine(
+            color = accent.copy(alpha = beat.shown * (0.09f + 0.08f * p)),
+            start = Offset(0f, y),
+            end = Offset(size.width, y),
+            strokeWidth = (if (compact) 0.8f else 1.1f).dp.toPx(),
+        )
+    }
+    repeat(if (compact) 6 else 10) { i ->
+        val bottomX = size.width * (i + 0.5f) / (if (compact) 6 else 10)
+        drawLine(
+            color = accent.copy(alpha = beat.shown * 0.075f),
+            start = Offset(bottomX, size.height),
+            end = Offset(vanishX, vanishY),
+            strokeWidth = (if (compact) 0.7f else 1f).dp.toPx(),
+        )
+    }
+    repeat(if (compact) 6 else 12) { i ->
+        val x = size.width * ((i * 0.173f + 0.07f) % 1f)
+        val fall = ((scroll * 1.3f + i * 0.21f) % 1f)
+        val y0 = size.height * (0.12f + fall * 0.55f)
+        val len = minSide * (if (compact) 0.10f else 0.16f)
+        drawLine(
+            color = (if (i % 3 == 0) glow else accent).copy(alpha = beat.shown * (0.12f + 0.10f * tension)),
+            start = Offset(x, y0),
+            end = Offset(x, y0 + len),
+            strokeWidth = (if (compact) 1f else 1.6f).dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawRoundRect(
+            color = glow.copy(alpha = beat.shown * 0.22f),
+            topLeft = Offset(x - glyphSize * 0.04f, y0 + len),
+            size = Size(glyphSize * 0.08f, glyphSize * 0.08f),
+            cornerRadius = CornerRadius(glyphSize * 0.02f, glyphSize * 0.02f),
+        )
+    }
+
+    slots.forEachIndexed { idx, slot ->
+        val glyph = slot.glyph
+        val enterRaw = ((beat.t - idx * 0.055f) / 0.22f).coerceIn(0f, 1f)
+        val enter = smooth01(enterRaw)
+        val pop = springPop(enterRaw)
+        val exit = charExitAt(beat.t, idx, slots.size)
+        if (enter <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val idle = phase * TWO_PI * 1.1f + idx * 1.2f
+        val rot = sin(phase * TWO_PI + idx * 0.8f).toFloat() * 2.5f + (1f - enter) * (idx - 1.5f) * 8f
+        val bob = sin(idle).toFloat() * glyphSize * 0.028f
+        val baseScale = (0.82f + 0.18f * pop) * (1f + 0.015f * sin(idle).toFloat())
+        val offX = (1f - enter) * (idx - 1.5f) * glyphSize * 0.05f
+        val offY = bob + (1f - enter) * (-glyphSize * 0.10f)
+        val halfW = glyph.width / 2f
+        val halfH = glyph.height / 2f
+        val blockSize = glyphSize * (if (compact) 0.085f else 0.105f)
+        val outlineAlpha = smooth01(((beat.t - idx * 0.055f) / 0.20f).coerceIn(0f, 1f)) *
+            (1f - smooth01(((beat.t - (0.70f + idx * 0.03f)) / 0.20f).coerceIn(0f, 1f)))
+
+        canvas.save()
+        canvas.translate(slot.cx + offX, center.y + offY)
+        canvas.rotate(rot)
+        canvas.scale(baseScale, baseScale)
+
+        // 淡淡的糖体底
+        if (outlineAlpha > 0.001f) {
+            fillPaint.style = Paint.Style.FILL
+            fillPaint.color = accent.copy(alpha = 0.12f * outlineAlpha * opacity).toArgb()
+            canvas.drawPath(glyph.path, fillPaint)
+        }
+
+        // 糖块沿用字形内部网格采样点堆出来，逐块掉落/亮起/散开
+        val blocks = glyph.blockPoints
+        blocks.forEachIndexed { bIdx, bp ->
+            val rowOrder = ((bp.y + halfH) / glyph.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+            val enterDelay = idx * 0.055f + rowOrder * 0.075f +
+                wordHash01(bIdx * 7 + idx * 19 + beat.cycle) * 0.035f
+            val blockEnterRaw = ((beat.t - enterDelay) / 0.15f).coerceIn(0f, 1f)
+            val blockEnter = smooth01(blockEnterRaw)
+            val exitDelay = 0.655f + (1f - rowOrder) * 0.055f + idx * 0.022f +
+                wordHash01(bIdx * 11 + idx * 5) * 0.025f
+            val blockExit = 1f - smooth01(((beat.t - exitDelay) / 0.16f).coerceIn(0f, 1f))
+            val alpha = blockEnter * blockExit * opacity
+            if (alpha <= 0.001f) return@forEachIndexed
+            val exitP = 1f - blockExit
+            val hashX = wordHash01(bIdx * 13 + idx * 3 + beat.cycle)
+            val hashY = wordHash01(bIdx * 17 + idx * 7 + beat.cycle)
+            val bx = bp.x + (hashX - 0.5f) * glyphSize * 0.42f * exitP
+            val by = bp.y -
+                (1f - blockEnter) * glyphSize * (if (compact) 0.35f else 0.48f) +
+                exitP * exitP * glyphSize * 0.46f * (0.55f + hashY * 0.55f)
+            val blockScale = (0.28f + 0.72f * blockEnter) * (1f - exitP * 0.32f)
+            val size = blockSize * blockScale
+            val color = when ((bIdx + idx) % 5) {
+                0 -> cyan
+                1 -> magenta
+                2 -> glow
+                else -> accent
+            }
+            fillPaint.style = Paint.Style.FILL
+            fillPaint.color = color.copy(alpha = alpha * 0.90f).toArgb()
+            canvas.drawRoundRect(
+                bx - size * 0.5f, by - size * 0.5f,
+                bx + size * 0.5f, by + size * 0.5f,
+                size * 0.22f, size * 0.22f,
+                fillPaint,
+            )
+            fillPaint.color = Color.White.copy(alpha = alpha * if ((bIdx + idx) % 3 == 0) 0.42f else 0.18f).toArgb()
+            canvas.drawRoundRect(
+                bx - size * 0.32f, by - size * 0.34f,
+                bx + size * 0.10f, by - size * 0.10f,
+                size * 0.12f, size * 0.12f,
+                fillPaint,
+            )
+        }
+
+        if (outlineAlpha > 0.001f) {
+            outlinePaint.style = Paint.Style.STROKE
+            outlinePaint.strokeWidth = glyphSize * 0.075f
+            outlinePaint.color = deep.copy(alpha = 0.92f * outlineAlpha * opacity).toArgb()
+            canvas.drawPath(glyph.path, outlinePaint)
+            outlinePaint.strokeWidth = glyphSize * 0.025f
+            outlinePaint.color = cyan.copy(alpha = 0.28f * outlineAlpha * opacity).toArgb()
+            canvas.drawPath(glyph.path, outlinePaint)
+        }
+        canvas.restore()
+    }
+}
+
+private fun DrawScope.drawMinimalWordScene(
+    colors: SugarColors,
+    attempt: Int,
+    tension: Float,
+    phase: Float,
+    intense: Boolean,
+    compact: Boolean,
+) {
+    val beat = sugarWordBeat(MINIMAL_WORDS, attempt)
+    if (beat.shown <= 0.001f) return
+    val accent = if (intense) colors.alert else colors.caramel
+    val highlight = if (intense) colors.caramel else colors.malt
+    val deep = Color(SUGAR_DEEP_OUTLINE)
+    val minSide = size.minDimension
+    val center = Offset(size.width * 0.5f, size.height * (if (compact) 0.46f else 0.40f))
+    val glyphSize = wordFontSize(size.width, minSide, compact, beat.phrase.length, small = true) * 1.05f
+    val glyphs = beat.phrase.map { sugarGlyph(it, glyphSize, "sans-serif-light", Typeface.NORMAL) }
+    val enterGlobal = smooth01((beat.t / 0.30f).coerceIn(0f, 1f))
+    val spacingPx = glyphSize * (lerpFloat(0.34f, 0.10f, enterGlobal) + (1f - beat.exit) * 0.05f)
+    val totalW = glyphs.sumOf { it.width.toDouble() }.toFloat() + spacingPx * (glyphs.size - 1)
+    val wordLeft = center.x - totalW / 2f
+    val wordRight = center.x + totalW / 2f
+    val canvas = drawContext.canvas.nativeCanvas
+    val fillPaint = newFillPaint()
+    val outlinePaint = newOutlinePaint()
+    val sweepP = smooth01(((beat.t - 0.22f) / 0.34f).coerceIn(0f, 1f))
+    val sweepX = lerpFloat(wordLeft - glyphSize * 0.35f, wordRight + glyphSize * 0.35f, sweepP)
+    val sweepActive = beat.t in 0.20f..0.62f
+
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(highlight.copy(alpha = beat.shown * 0.07f), Color.Transparent),
+            center = center,
+            radius = totalW * 0.75f + glyphSize,
+        ),
+        radius = totalW * 0.75f + glyphSize,
+        center = center,
+    )
+
+    var cursorX = wordLeft
+    glyphs.forEachIndexed { idx, glyph ->
+        val cx = cursorX + glyph.width / 2f
+        cursorX += glyph.width + spacingPx
+        val raw = ((beat.t - idx * 0.055f) / 0.20f).coerceIn(0f, 1f)
+        val enter = smooth01(raw)
+        val exit = charExitAt(beat.t, idx, glyphs.size, stagger = 0.04f, duration = 0.18f)
+        if (enter <= 0.001f && exit <= 0.001f) return@forEachIndexed
+        val visible = enter * exit
+        val slideY = (1f - enter) * glyphSize * 0.32f + (1f - exit) * (idx - 1.5f) * glyphSize * 0.04f
+        val bob = sin(phase * TWO_PI * 1.25f + idx * 1.15f).toFloat() * glyphSize * 0.028f
+        val rot = (1f - enter) * (if (idx % 2 == 0) -4f else 4f) +
+            sin(phase * TWO_PI * 1.05f + idx * 0.9f).toFloat() * 1.6f
+        val scale = (0.80f + 0.20f * enter) * (1f - (1f - exit) * 0.08f)
+        val fillFraction = smooth01(((beat.t - idx * 0.055f - 0.04f) / 0.19f).coerceIn(0f, 1f))
+        val sweepBoost = if (sweepActive) {
+            (1f - kotlin.math.abs(cx - sweepX) / (glyphSize * 0.72f)).coerceIn(0f, 1f)
+        } else 0f
+        drawSugarGlyph(
+            canvas = canvas,
+            glyph = glyph,
+            cx = cx,
+            cy = center.y,
+            scaleX = scale,
+            scaleY = scale,
+            rotation = rot,
+            offsetY = slideY + bob,
+            fillColor = accent,
+            fillAlpha = 0.84f * exit * enter,
+            fillFraction = fillFraction,
+            outlineColor = deep,
+            outlineAlpha = 0.94f * visible,
+            outlineWidth = glyphSize * 0.058f,
+            highlightColor = Color.White,
+            highlightAlpha = (0.28f + 0.30f * sweepBoost) * visible,
+            glowColor = highlight,
+            glowAlpha = (0.18f + 0.24f * sweepBoost) * exit,
+            glowWidth = glyphSize * (0.10f + 0.07f * sweepBoost),
+            fillPaint = fillPaint,
+            outlinePaint = outlinePaint,
+            opacityScale = if (compact) 0.94f else 0.64f,
+        )
+    }
+
+    // 两侧展开的科幻细线、刻度与端点糖晶
+    val lineY = center.y + glyphSize * 0.34f
+    val gap = glyphSize * 0.52f
+    val lineLen = glyphSize * (0.55f + 0.95f * enterGlobal) * beat.exit
+    for (side in listOf(-1f, 1f)) {
+        val startX = if (side < 0) wordLeft - gap else wordRight + gap
+        val endX = startX + side * lineLen
+        drawLine(
+            color = accent.copy(alpha = beat.shown * 0.62f),
+            start = Offset(startX, lineY),
+            end = Offset(endX, lineY),
+            strokeWidth = (if (compact) 1f else 1.3f).dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = highlight.copy(alpha = beat.shown * 0.32f),
+            start = Offset(startX, lineY - glyphSize * 0.16f),
+            end = Offset(startX + side * lineLen * 0.56f, lineY - glyphSize * 0.16f),
+            strokeWidth = 1.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawFrostSparkle(
+            center = Offset(endX, lineY),
+            radius = glyphSize * 0.11f,
+            color = highlight.copy(alpha = beat.shown * 0.75f),
+            strokeWidth = maxOf(1f, glyphSize * 0.018f),
+        )
+        repeat(3) { tick ->
+            val tx = startX + side * lineLen * (tick + 1) / 4f
+            drawLine(
+                color = accent.copy(alpha = beat.shown * 0.28f),
+                start = Offset(tx, lineY - glyphSize * 0.12f),
+                end = Offset(tx, lineY + glyphSize * 0.12f),
+                strokeWidth = 1.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+    drawLine(
+        color = accent.copy(alpha = beat.shown * 0.15f),
+        start = Offset(center.x - totalW * 0.56f, center.y - glyphSize * 0.62f),
+        end = Offset(center.x + totalW * 0.56f, center.y - glyphSize * 0.62f),
+        strokeWidth = 1.dp.toPx(),
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = accent.copy(alpha = beat.shown * 0.15f),
+        start = Offset(center.x - totalW * 0.42f, center.y + glyphSize * 0.62f),
+        end = Offset(center.x + totalW * 0.42f, center.y + glyphSize * 0.62f),
+        strokeWidth = 1.dp.toPx(),
+        cap = StrokeCap.Round,
+    )
+    if (sweepActive) {
+        val alpha = beat.shown * 0.44f * sin(sweepP * PI.toFloat()).coerceAtLeast(0f)
+        drawLine(
+            color = Color.White.copy(alpha = alpha),
+            start = Offset(sweepX, center.y - glyphSize * 0.78f),
+            end = Offset(sweepX, center.y + glyphSize * 0.78f),
+            strokeWidth = (if (compact) 1.2f else 2f).dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        drawCircle(
+            color = highlight.copy(alpha = alpha * 0.55f),
+            radius = glyphSize * 0.10f,
+            center = Offset(sweepX, center.y + glyphSize * 0.05f),
+        )
+    }
+}
 
 private fun DrawScope.drawCelebration(
     colors: SugarColors,

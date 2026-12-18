@@ -31,6 +31,13 @@ enum class AlarmVisualStyle {
     ZODIAC_ROOSTER,
     ZODIAC_DOG,
     ZODIAC_PIG,
+    SUGAR_STARDUST_WORD,
+    SUGAR_HOLO_SCAN_WORD,
+    SUGAR_QUANTUM_WORD,
+    SUGAR_STROKE_WORD,
+    SUGAR_ORBIT_WORD,
+    SUGAR_NEON_MATRIX_WORD,
+    SUGAR_MINIMAL_WORD,
 }
 
 /** DataStore 中的全局配置。 */
