@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":domain:model"))
     implementation(project(":domain:engine"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.junit)
 }

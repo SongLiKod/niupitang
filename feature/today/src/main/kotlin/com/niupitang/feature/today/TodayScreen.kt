@@ -10,12 +10,15 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,10 +63,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.design.component.AuroraGlassCard
+import com.niupitang.core.design.component.AuroraSyncRing
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
+import com.niupitang.core.design.component.StrengthBadge
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarCountdown
 import com.niupitang.core.design.component.SugarEmptyState
@@ -70,9 +81,12 @@ import com.niupitang.core.design.component.SugarPrimaryButton
 import com.niupitang.core.design.component.SugarTaskCard
 import com.niupitang.core.design.component.SugarThread
 import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.core.design.theme.AuroraColors
+import com.niupitang.core.design.theme.LocalAuroraStyle
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
+import com.niupitang.core.common.TimeText
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.CalendarEvent
@@ -102,6 +116,7 @@ fun TodayScreen(
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     val context = LocalContext.current
+    val aurora = LocalAuroraStyle.current
     val ambientMotionEnabled = rememberAmbientMotionEnabled()
     val threshold = with(LocalDensity.current) { 64.dp.roundToPx() }
     LaunchedEffect(listState, navCollapsed) {
@@ -143,16 +158,40 @@ fun TodayScreen(
                             tint = colors().caramel,
                         )
                         Spacer(Modifier.width(2.dp))
-                        Box(
-                            Modifier
-                                .background(colors().caramel.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        ) {
-                            Text(
-                                "完成 ${state.todayCompleted}",
-                                color = colors().caramel,
-                                fontSize = 11.sp,
-                            )
+                        if (aurora) {
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(0xFF171925))
+                                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(5.dp)
+                                        .background(AuroraColors.Mint, RoundedCornerShape(999.dp)),
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    "完成 ${state.todayCompleted}",
+                                    color = AuroraColors.Ink,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        } else {
+                            Box(
+                                Modifier
+                                    .background(colors().caramel.copy(alpha = 0.12f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Text(
+                                    "完成 ${state.todayCompleted}",
+                                    color = colors().caramel,
+                                    fontSize = 11.sp,
+                                )
+                            }
                         }
                     },
                 )
@@ -170,7 +209,11 @@ fun TodayScreen(
             }
             if (state.pending.isNotEmpty() || state.nextTask != null) {
                 item {
-                    HeroCountdown(state, ambientMotionEnabled)
+                    if (aurora) {
+                        AuroraHeroCard(state)
+                    } else {
+                        HeroCountdown(state, ambientMotionEnabled)
+                    }
                 }
             }
             calendarSuggestion?.let { suggestion ->
@@ -199,17 +242,31 @@ fun TodayScreen(
                     val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
                         taskSoundLabel(context, task, state.globalSoundUri)
                     }
-                    PendingCard(
-                        task = task,
-                        now = state.now,
-                        appLabel = appLabel,
-                        soundLabel = soundLabel,
-                        leaveRange = state.leaveRanges[task.id],
-                        muteWindow = state.activeMute,
-                        onComplete = { viewModel.complete(task) },
-                        onSnooze = { viewModel.snooze(task) },
-                        onOpen = { onOpenTask(task.id) },
-                    )
+                    if (aurora) {
+                        AuroraPendingCard(
+                            task = task,
+                            now = state.now,
+                            appLabel = appLabel,
+                            soundLabel = soundLabel,
+                            leaveRange = state.leaveRanges[task.id],
+                            muteWindow = state.activeMute,
+                            onComplete = { viewModel.complete(task) },
+                            onSnooze = { viewModel.snooze(task) },
+                            onOpen = { onOpenTask(task.id) },
+                        )
+                    } else {
+                        PendingCard(
+                            task = task,
+                            now = state.now,
+                            appLabel = appLabel,
+                            soundLabel = soundLabel,
+                            leaveRange = state.leaveRanges[task.id],
+                            muteWindow = state.activeMute,
+                            onComplete = { viewModel.complete(task) },
+                            onSnooze = { viewModel.snooze(task) },
+                            onOpen = { onOpenTask(task.id) },
+                        )
+                    }
                 }
             }
             state.punctualityWarning?.let { warning ->
@@ -233,7 +290,15 @@ fun TodayScreen(
                 ) {
                     Text(
                         "最近任务",
-                        style = SugarText.topTitle.copy(fontSize = 17.sp),
+                        style = if (aurora) {
+                            SugarText.topTitle.copy(
+                                fontSize = 18.sp,
+                                fontFamily = FontFamily.SansSerif,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        } else {
+                            SugarText.topTitle.copy(fontSize = 17.sp)
+                        },
                         color = colors().ink,
                         modifier = Modifier.weight(1f),
                     )
@@ -741,6 +806,334 @@ private fun PendingCard(
         }
         TextButton(onClick = onSnooze) {
             Text("稍后 ${task.snoozeMinutes} 分钟", color = colors.caramel)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 弥散光（Aurora）主题下的今日页
+// 只保留两处有意义的动效：倒计时环（同步光环）与长按完成（蓄力发送）。
+// ---------------------------------------------------------------------------
+
+private fun clockLabel(instant: java.time.Instant): String =
+    instant.atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+
+@Composable
+private fun AuroraStatusPill(text: String, dotColor: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0xFF171925))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).background(dotColor, RoundedCornerShape(999.dp)))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = text,
+            color = AuroraColors.Ink,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 9.sp,
+            letterSpacing = 1.0.sp,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 今日页主卡：烟黑玻璃卡 + 左侧倒计时环。
+ * 环的进度跟随当前分钟，弧线从左上顺时针扫亮；催办中切换为暖色并走满。
+ */
+@Composable
+private fun AuroraHeroCard(state: TodayUiState) {
+    val pending = state.pending.firstOrNull()
+    val next = state.nextTask
+    val target = pending?.nextFireAt ?: next?.nextFireAt
+    val alert = pending != null
+
+    val minuteProgress = ((state.now.toEpochMilli() % 60_000L) / 60_000f).toFloat()
+    val arc by animateFloatAsState(
+        targetValue = if (alert) 1f else minuteProgress,
+        animationSpec = tween(durationMillis = if (alert) 500 else 950, easing = LinearEasing),
+        label = "aurora_hero_arc",
+    )
+
+    val parts = target?.let { TimeText.countdownParts(it, state.now) }
+    val mainText = when {
+        parts == null -> "--:--"
+        parts.days > 0 -> "${parts.days}天"
+        else -> "%02d:%02d".format(parts.hours, parts.minutes)
+    }
+    val subText = when {
+        parts == null -> "待排期"
+        parts.days > 0 -> "%02d:%02d:%02d 后".format(parts.hours, parts.minutes, parts.seconds)
+        else -> "%02d 秒后".format(parts.seconds)
+    }
+    val title = pending?.title ?: next?.title ?: "没有排队的提醒"
+    val subtitle = when {
+        pending != null -> "它还在等你 · 需要亲手确认"
+        next != null -> next.ruleSummary()
+        else -> "新建一件事，到点我会一直催"
+    }
+    val mutedNow = state.activeMute != null
+
+    AuroraGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+        shape = RoundedCornerShape(26.dp),
+        borderColor = if (alert) AuroraColors.Coral.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.09f),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = when {
+                        alert -> "正在催办"
+                        mutedNow -> "已静音 · 下一次提醒"
+                        else -> "下一次提醒"
+                    },
+                    color = AuroraColors.InkDim,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                AuroraStatusPill(
+                    text = when {
+                        alert -> "需要确认"
+                        mutedNow -> "静音中"
+                        else -> "等待中"
+                    },
+                    dotColor = when {
+                        alert -> AuroraColors.Coral
+                        mutedNow -> AuroraColors.Gold
+                        else -> AuroraColors.Cyan
+                    },
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AuroraSyncRing(
+                    progress = arc,
+                    alert = alert,
+                    modifier = Modifier.size(138.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (alert) "ALERT" else "NEXT",
+                            color = AuroraColors.InkDim,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            letterSpacing = 1.6.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = mainText,
+                            color = AuroraColors.Ink,
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontSize = 28.sp,
+                                lineHeight = 32.sp,
+                                fontWeight = FontWeight.Light,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = subText,
+                            color = if (alert) AuroraColors.Coral else AuroraColors.InkDim,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = AuroraColors.Ink,
+                        fontSize = 19.sp,
+                        lineHeight = 25.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = subtitle,
+                        color = if (alert) AuroraColors.Coral else AuroraColors.InkDim,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    if (target != null) {
+                        Text(
+                            text = "提醒时间 ${clockLabel(target)}",
+                            color = AuroraColors.InkDim,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                    }
+                    Text(
+                        text = "今日已完成 ${state.todayCompleted} 件",
+                        color = AuroraColors.InkDim,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 催办中的任务卡：烟黑玻璃 + 蓄力发送长按胶囊，保留静音/暂停/备注信息。 */
+@Composable
+private fun AuroraPendingCard(
+    task: Task,
+    now: java.time.Instant,
+    appLabel: String?,
+    soundLabel: String?,
+    leaveRange: ClosedRange<LocalDate>?,
+    muteWindow: MuteWindow?,
+    onComplete: () -> Unit,
+    onSnooze: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val presentation = StrengthPolicy.base(task.strengthLevel)
+    val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+    val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
+
+    AuroraGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SugarSpacing.page),
+        shape = RoundedCornerShape(24.dp),
+        borderColor = AuroraColors.Coral.copy(alpha = 0.26f),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = task.title,
+                        color = AuroraColors.Ink,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StrengthBadge(task.strengthLevel, alertTint = true)
+                }
+                Text("该${task.title}了，别装没看见", color = AuroraColors.Coral, fontSize = 11.sp)
+                if (task.muted) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "本任务已静音 · 不出声，完成不播报",
+                        color = AuroraColors.Violet,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                if (leave != null) {
+                    Spacer(Modifier.height(3.dp))
+                    val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                    val rangeText = if (leave.start == leave.endInclusive) {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日"
+                    } else {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日–" +
+                            "${leave.endInclusive.monthValue}月${leave.endInclusive.dayOfMonth}日"
+                    }
+                    Text(
+                        "$prefix · $rangeText · 期间不响铃",
+                        color = AuroraColors.Violet,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                if (muteWindow != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "静音中 · 至 ${formatMuteClock(muteWindow.endAt)} 前不出声",
+                        color = AuroraColors.Coral,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "备注：$note",
+                        color = AuroraColors.InkDim,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                appLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "打开：$it",
+                        color = AuroraColors.InkDim,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                soundLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "铃声：$it",
+                        color = AuroraColors.InkDim,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "看详情",
+                        color = AuroraColors.Ink,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable(onClick = onOpen)
+                            .padding(vertical = 4.dp),
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "稍后 ${task.snoozeMinutes} 分钟",
+                        color = AuroraColors.Violet,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable(onClick = onSnooze)
+                            .padding(vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            if (presentation.ackMode == AckMode.TAP) {
+                TapToComplete(
+                    onComplete = onComplete,
+                    label = "点一下完成",
+                    size = 104.dp,
+                )
+            } else {
+                HoldToComplete(
+                    onComplete = onComplete,
+                    label = if (presentation.ackMode == AckMode.HOLD_THEN_CONFIRM) "按住再确认" else "按住完成",
+                    size = 104.dp,
+                )
+            }
         }
     }
 }

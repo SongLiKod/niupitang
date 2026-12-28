@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.niupitang.core.design.theme.LocalAuroraStyle
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
 import kotlinx.coroutines.launch
@@ -142,6 +143,20 @@ fun HoldToComplete(
     holdMillis: Int = 600,
     enabled: Boolean = true,
 ) {
+    if (LocalAuroraStyle.current) {
+        val capsuleHeight = (size.value * 0.46f).coerceIn(48f, 60f)
+        val capsuleWidth = (size.value * 1.30f).coerceIn(126f, 176f)
+        AuroraChargeCapsule(
+            onComplete = onComplete,
+            modifier = modifier,
+            label = label,
+            holdMillis = holdMillis,
+            width = capsuleWidth.dp,
+            height = capsuleHeight.dp,
+            enabled = enabled,
+        )
+        return
+    }
     val colors = LocalSugarColors.current
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()

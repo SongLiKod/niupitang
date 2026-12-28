@@ -1,6 +1,6 @@
 package com.niupitang.domain.model
 
-enum class ThemeId { CARAMEL_PAPER, NIGHT_SUGAR, MINT_PAPER, INDIGO_NIGHT, CUSTOM }
+enum class ThemeId { CARAMEL_PAPER, NIGHT_SUGAR, MINT_PAPER, INDIGO_NIGHT, AURORA_NIGHT, CUSTOM }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 

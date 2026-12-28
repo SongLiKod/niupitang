@@ -20,6 +20,9 @@ import com.niupitang.domain.model.ThemeMode
 
 val LocalSugarColors = staticCompositionLocalOf { CaramelPaper }
 
+/** 当前是否启用「弥散光」皮肤（烟黑玻璃 + 虹彩描边 + 独立背景与组件形态）。 */
+val LocalAuroraStyle = staticCompositionLocalOf { false }
+
 @Composable
 fun SugarTheme(
     themeId: ThemeId = ThemeId.CARAMEL_PAPER,
@@ -30,7 +33,7 @@ fun SugarTheme(
 ) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeId) {
-        ThemeId.NIGHT_SUGAR, ThemeId.INDIGO_NIGHT -> true
+        ThemeId.NIGHT_SUGAR, ThemeId.INDIGO_NIGHT, ThemeId.AURORA_NIGHT -> true
         ThemeId.CUSTOM -> when (themeMode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
@@ -89,7 +92,10 @@ fun SugarTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalSugarColors provides colors) {
+    CompositionLocalProvider(
+        LocalSugarColors provides colors,
+        LocalAuroraStyle provides (themeId == ThemeId.AURORA_NIGHT),
+    ) {
         MaterialTheme(colorScheme = scheme, typography = SugarTypography, content = content)
     }
 }

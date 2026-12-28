@@ -92,6 +92,7 @@ import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.component.rememberSugarBreath
 import com.niupitang.core.design.component.rememberSugarShimmer
 import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.core.design.theme.AuroraNight
 import com.niupitang.core.design.theme.CaramelPaper
 import com.niupitang.core.design.theme.IndigoNight
 import com.niupitang.core.design.theme.LocalSugarColors
@@ -1028,6 +1029,7 @@ private fun ThemeRow(selected: ThemeId, settings: com.niupitang.domain.model.App
         ThemeId.NIGHT_SUGAR to NightSugar,
         ThemeId.MINT_PAPER to MintPaper,
         ThemeId.INDIGO_NIGHT to IndigoNight,
+        ThemeId.AURORA_NIGHT to AuroraNight,
         ThemeId.CUSTOM to ThemeDeriver.derive(
             Color(settings.customSeedArgb),
             Color(settings.customBgArgb),
@@ -1119,6 +1121,7 @@ private fun ThemeSwatch(
                 ThemeId.NIGHT_SUGAR -> "夜糖"
                 ThemeId.MINT_PAPER -> "薄荷纸"
                 ThemeId.INDIGO_NIGHT -> "靛蓝夜"
+                ThemeId.AURORA_NIGHT -> "弥散光"
                 ThemeId.CUSTOM -> "自定义"
             },
             color = if (selected) current.caramel else current.ink2,

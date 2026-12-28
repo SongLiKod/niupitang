@@ -48,6 +48,7 @@ fun SugarLargeTitle(
         label = "large_title",
     )
     val size = 34f + (20f - 34f) * progress
+    val aurora = com.niupitang.core.design.theme.LocalAuroraStyle.current
     Row(
         modifier
             .fillMaxWidth()
@@ -64,13 +65,24 @@ fun SugarLargeTitle(
             Text(
                 title,
                 color = colors.ink,
-                style = SugarText.largeTitle.copy(fontSize = size.sp, lineHeight = (size + 8).sp),
+                style = if (aurora) {
+                    SugarText.largeTitle.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        letterSpacing = (-0.6).sp,
+                        fontSize = size.sp,
+                        lineHeight = (size + 8).sp,
+                    )
+                } else {
+                    SugarText.largeTitle.copy(fontSize = size.sp, lineHeight = (size + 8).sp)
+                },
             )
             if (subtitle != null && progress < 0.7f) {
                 Text(
                     subtitle,
                     color = colors.ink2,
-                    fontSize = 12.sp,
+                    fontSize = if (aurora) 10.sp else 12.sp,
+                    letterSpacing = if (aurora) 1.6.sp else 0.sp,
                     lineHeight = 18.sp,
                 )
             }
