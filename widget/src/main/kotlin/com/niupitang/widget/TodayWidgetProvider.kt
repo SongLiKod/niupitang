@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
+import com.niupitang.domain.model.LeavePlan
+import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
@@ -32,8 +35,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch {
             try {
+                val entry = WidgetEntryPoint.resolve(context)
                 val state = WidgetState.of(
-                    WidgetEntryPoint.resolve(context).taskRepository(),
+                    entry.taskRepository(),
+                    entry.muteWindowRepository(),
+                    entry.leaveRepository(),
                     Instant.now(),
                 )
                 appWidgetIds.forEach { id ->
@@ -82,6 +88,14 @@ class TodayWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.today_widget)
             views.setTextViewText(R.id.widget_title, state.title)
             views.setTextViewText(R.id.widget_meta, state.meta)
+            val note = state.note?.takeIf { it.isNotBlank() }
+            views.setViewVisibility(
+                R.id.widget_note,
+                if (note != null) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+            if (note != null) {
+                views.setTextViewText(R.id.widget_note, "备注：$note")
+            }
             views.setTextViewText(R.id.widget_time, state.time)
             views.setViewVisibility(
                 R.id.widget_time,
@@ -157,6 +171,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
 data class WidgetState(
     val title: String = "今天干净，糖没黏上任何事",
     val meta: String = "新建一件事，到点我会一直催",
+    val note: String? = null,
     val time: String = "--:--",
     val hasTask: Boolean = false,
     val due: Boolean = false,
@@ -166,7 +181,12 @@ data class WidgetState(
     val seconds: Int = 0,
 ) {
     companion object {
-        fun of(repo: TaskRepository, now: Instant): WidgetState {
+        fun of(
+            repo: TaskRepository,
+            muteRepo: MuteWindowRepository,
+            leaveRepo: LeaveRepository,
+            now: Instant,
+        ): WidgetState {
             val tasks = repo.getEnabledSyncSafe()
             val pending = tasks.firstOrNull { it.state == TaskState.AWAITING_ACK }
             val upcoming = tasks
@@ -193,10 +213,40 @@ data class WidgetState(
             val seconds = (remaining % 60L).toInt()
             val due = pending != null || target == null || remaining <= 0L
             val rule = task.ruleSummary().takeIf { it.isNotBlank() } ?: "定时提醒"
+            val activeMute = runCatching {
+                kotlinx.coroutines.runBlocking { muteRepo.activeAt(now) }
+            }.getOrDefault(emptyList()).maxByOrNull { it.endAt }
+            val leavePlan = runCatching {
+                kotlinx.coroutines.runBlocking { leaveRepo.getByTask(task.id) }
+            }.getOrDefault(emptyList())
+                .filter { !it.endDate.isBefore(now.atZone(zone).toLocalDate()) }
+                .let { plans ->
+                    plans.firstOrNull { it.contains(now.atZone(zone).toLocalDate()) }
+                        ?: plans.minByOrNull { it.startDate }
+                }
+            val statusParts = buildList {
+                if (task.muted) add("本任务静音")
+                activeMute?.let { window ->
+                    val until = window.endAt.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
+                    add("静音中 · 至 $until 不出声")
+                }
+                leavePlan?.let { plan ->
+                    val prefix = if (plan.contains(now.atZone(zone).toLocalDate())) "暂停中" else "已安排暂停"
+                    val range = if (plan.startDate == plan.endDate) {
+                        "${plan.startDate.monthValue}月${plan.startDate.dayOfMonth}日"
+                    } else {
+                        "${plan.startDate.monthValue}月${plan.startDate.dayOfMonth}日–" +
+                            "${plan.endDate.monthValue}月${plan.endDate.dayOfMonth}日"
+                    }
+                    add("$prefix · $range · 期间不响铃")
+                }
+            }
+            val meta = if (statusParts.isEmpty()) rule else statusParts.joinToString(" · ") + " · $rule"
 
             return WidgetState(
                 title = task.title,
-                meta = rule,
+                meta = meta,
+                note = task.note?.trim()?.takeIf { it.isNotEmpty() },
                 time = time,
                 hasTask = true,
                 due = due,
@@ -217,6 +267,8 @@ private fun TaskRepository.getEnabledSyncSafe(): List<Task> = runCatching {
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun taskRepository(): TaskRepository
+    fun muteWindowRepository(): MuteWindowRepository
+    fun leaveRepository(): LeaveRepository
     fun completeTask(): CompleteTaskUseCase
 
     companion object {

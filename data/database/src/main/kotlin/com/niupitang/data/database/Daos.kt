@@ -126,3 +126,97 @@ interface GeoReminderDao {
     @Query("UPDATE geo_reminder SET last_triggered_at = :at, updated_at = :at WHERE id = :id")
     suspend fun markTriggered(id: Long, at: Long)
 }
+
+
+@Dao
+interface MuteWindowDao {
+    @Query("SELECT * FROM mute_window ORDER BY start_at ASC, id ASC")
+    fun observeAll(): Flow<List<MuteWindowEntity>>
+
+    @Query("SELECT * FROM mute_window ORDER BY start_at ASC, id ASC")
+    suspend fun getAll(): List<MuteWindowEntity>
+
+    @Query("SELECT * FROM mute_window WHERE id = :id")
+    suspend fun get(id: Long): MuteWindowEntity?
+
+    @Query("SELECT * FROM mute_window WHERE start_at <= :now AND end_at > :now ORDER BY end_at ASC")
+    suspend fun activeAt(now: Long): List<MuteWindowEntity>
+
+    @Insert
+    suspend fun insert(entity: MuteWindowEntity): Long
+
+    @Update
+    suspend fun update(entity: MuteWindowEntity)
+
+    @Query("DELETE FROM mute_window WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM mute_window")
+    suspend fun deleteAll()
+
+    @Query("DELETE FROM mute_window WHERE end_at <= :now")
+    suspend fun deleteEnded(now: Long): Int
+}
+
+@Dao
+interface LeaveDao {
+    @Query("SELECT * FROM leave_plan ORDER BY start_date DESC, id DESC")
+    fun observePlans(): Flow<List<LeavePlanEntity>>
+
+    @Query("SELECT * FROM leave_task")
+    fun observeLinks(): Flow<List<LeaveTaskEntity>>
+
+    @Query("SELECT * FROM leave_plan ORDER BY start_date DESC, id DESC")
+    suspend fun getAll(): List<LeavePlanEntity>
+
+    @Query("SELECT * FROM leave_plan WHERE id = :id")
+    suspend fun get(id: Long): LeavePlanEntity?
+
+    @Query("SELECT * FROM leave_task WHERE leave_id = :leaveId")
+    suspend fun linksForPlan(leaveId: Long): List<LeaveTaskEntity>
+
+    @Query(
+        "SELECT p.* FROM leave_plan p INNER JOIN leave_task l ON p.id = l.leave_id " +
+            "WHERE l.task_id = :taskId ORDER BY p.start_date ASC"
+    )
+    suspend fun plansForTask(taskId: Long): List<LeavePlanEntity>
+
+    @Insert
+    suspend fun insertPlan(entity: LeavePlanEntity): Long
+
+    @Update
+    suspend fun updatePlan(entity: LeavePlanEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLinks(links: List<LeaveTaskEntity>)
+
+    @Query("DELETE FROM leave_task WHERE leave_id = :leaveId")
+    suspend fun deleteLinks(leaveId: Long)
+
+    @Query("DELETE FROM leave_plan WHERE id = :id")
+    suspend fun deletePlan(id: Long)
+
+    @Query("DELETE FROM leave_task")
+    suspend fun deleteAllLinks()
+
+    @Query("DELETE FROM leave_plan")
+    suspend fun deleteAllPlans()
+}
+
+@Dao
+interface ReminderStyleDao {
+    @Query("SELECT * FROM reminder_style ORDER BY updated_at DESC, id DESC")
+    fun observeAll(): Flow<List<ReminderStyleEntity>>
+
+    @Query("SELECT * FROM reminder_style ORDER BY updated_at DESC, id DESC")
+    suspend fun getAll(): List<ReminderStyleEntity>
+
+    @Query("SELECT * FROM reminder_style WHERE id = :id")
+    suspend fun get(id: String): ReminderStyleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ReminderStyleEntity)
+
+    @Query("DELETE FROM reminder_style WHERE id = :id")
+    suspend fun delete(id: String)
+}

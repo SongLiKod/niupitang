@@ -15,6 +15,7 @@ import javax.inject.Inject
 class MaintenanceReceiver : BroadcastReceiver() {
 
     @Inject lateinit var rescheduleAll: com.niupitang.domain.usecase.RescheduleAllUseCase
+    @Inject lateinit var restoreMuteWindows: com.niupitang.domain.usecase.RestoreMuteWindowsUseCase
     @Inject lateinit var digestScheduler: DailyDigestScheduler
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,8 +23,9 @@ class MaintenanceReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                runCatching { restoreMuteWindows() }
                 runCatching { rescheduleAll() }
-                runCatching { digestScheduler.scheduleNext(context) }
+                runCatching { digestScheduler.scheduleNext() }
                 runCatching { RecoveryWorker.schedule(context) }
                 // 开机/更新后把守护服务也拉起来；服务内部会再次检查开关。
                 ReminderGuardService.start(context)

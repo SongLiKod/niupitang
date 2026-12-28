@@ -8,6 +8,8 @@ import com.niupitang.domain.model.InstalledApp
 import com.niupitang.domain.model.InstalledAppsRepository
 import com.niupitang.domain.model.LocationPreset
 import com.niupitang.domain.model.LocationPresetRepository
+import com.niupitang.domain.model.ReminderStyle
+import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.StrengthLevel
@@ -42,6 +44,7 @@ data class EditorUiState(
     val settings: AppSettings = AppSettings(),
     val installedApps: List<InstalledApp> = emptyList(),
     val presets: List<LocationPreset> = emptyList(),
+    val reminderStyles: List<ReminderStyle> = emptyList(),
     val isNew: Boolean = true,
     val saving: Boolean = false,
     val error: String? = null,
@@ -63,6 +66,7 @@ class TaskEditorViewModel @Inject constructor(
     private val createTask: CreateTaskUseCase,
     private val updateTask: UpdateTaskUseCase,
     private val voiceDraftStore: VoiceDraftStore,
+    private val reminderStyleRepository: ReminderStyleRepository,
 ) : ViewModel() {
 
     private val taskId: Long = savedStateHandle.get<Long>("taskId") ?: -1L
@@ -81,12 +85,14 @@ class TaskEditorViewModel @Inject constructor(
         },
         presets,
         combine(saving, error, loaded) { s, e, l -> Triple(s, e, l) },
-    ) { (task, settings, installed), presetList, (isSaving, err, isLoaded) ->
+        reminderStyleRepository.observeAll(),
+    ) { (task, settings, installed), presetList, (isSaving, err, isLoaded), reminderStyles ->
         EditorUiState(
             task = task,
             settings = settings,
             installedApps = installed,
             presets = presetList,
+            reminderStyles = reminderStyles,
             isNew = isNew,
             saving = isSaving,
             error = err,

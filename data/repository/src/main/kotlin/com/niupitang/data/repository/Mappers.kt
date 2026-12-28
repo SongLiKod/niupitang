@@ -18,6 +18,8 @@ import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskFullscreenStyleMode
+import com.niupitang.domain.model.ReminderStyleCategory
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
 import java.time.LocalDate
@@ -31,6 +33,12 @@ fun TaskEntity.toDomain(): Task = Task(
     autoEscalate = autoEscalate,
     nagLimitDaily = nagLimitDaily,
     forceLoud = forceLoud,
+    muted = muted,
+    fullscreenStyleMode = enumOrDefault(fullscreenStyleMode, TaskFullscreenStyleMode.DEFAULT),
+    fullscreenStyleId = fullscreenStyleId,
+    fullscreenRandomCategory = fullscreenRandomCategory?.let {
+        runCatching { ReminderStyleCategory.valueOf(it) }.getOrNull()
+    },
     state = enumOrDefault(state, TaskState.SCHEDULED),
     triggerHour = triggerHour,
     triggerMinute = triggerMinute,
@@ -51,6 +59,8 @@ fun TaskEntity.toDomain(): Task = Task(
     appDeeplink = appDeeplink,
     appLabel = appLabel,
     locationPresetId = locationPresetId,
+    skipFromDate = skipFromDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+    skipUntilDate = skipUntilDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
     nextFireAt = nextFireAt?.let { Instant.ofEpochMilli(it) },
     lastFireAt = lastFireAt?.let { Instant.ofEpochMilli(it) },
     createdAt = Instant.ofEpochMilli(createdAt),
@@ -66,6 +76,10 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     autoEscalate = autoEscalate,
     nagLimitDaily = nagLimitDaily,
     forceLoud = forceLoud,
+    muted = muted,
+    fullscreenStyleMode = fullscreenStyleMode.name,
+    fullscreenStyleId = fullscreenStyleId,
+    fullscreenRandomCategory = fullscreenRandomCategory?.name,
     state = state.name,
     triggerHour = triggerHour,
     triggerMinute = triggerMinute,
@@ -86,6 +100,8 @@ fun Task.toEntity(): TaskEntity = TaskEntity(
     appDeeplink = appDeeplink,
     appLabel = appLabel,
     locationPresetId = locationPresetId,
+    skipFromDate = skipFromDate?.toString(),
+    skipUntilDate = skipUntilDate?.toString(),
     nextFireAt = nextFireAt?.toEpochMilli(),
     lastFireAt = lastFireAt?.toEpochMilli(),
     createdAt = createdAt.toEpochMilli(),

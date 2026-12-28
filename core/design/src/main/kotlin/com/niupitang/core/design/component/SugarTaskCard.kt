@@ -21,9 +21,18 @@ import androidx.compose.ui.unit.sp
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarText
+import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskState
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+private fun leaveDate(date: LocalDate): String = "${date.monthValue}月${date.dayOfMonth}日"
+
+internal fun muteUntilText(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
+    instant.atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
 
 @Composable
 fun SugarTaskCard(
@@ -33,6 +42,8 @@ fun SugarTaskCard(
     modifier: Modifier = Modifier,
     appLabel: String? = null,
     soundLabel: String? = null,
+    leaveRange: ClosedRange<LocalDate>? = null,
+    muteWindow: MuteWindow? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val colors = LocalSugarColors.current
@@ -84,6 +95,62 @@ fun SugarTaskCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val note = task.note?.trim()?.takeIf { it.isNotEmpty() }
+                    if (note != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "备注：$note",
+                            color = colors.ink2,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val muted = muteWindow != null && task.enabled &&
+                        task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                    if (muted && muteWindow != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "静音中 · 至 ${muteUntilText(muteWindow.endAt)} 前不出声",
+                            color = colors.alert,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+                    if (task.muted && task.enabled &&
+                        task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                    ) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "本任务已静音 · 不出声，完成不播报",
+                            color = colors.caramel,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
+                    if (leave != null) {
+                        Spacer(Modifier.height(3.dp))
+                        val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                        val rangeText = if (leave.start == leave.endInclusive) {
+                            leaveDate(leave.start)
+                        } else {
+                            "${leaveDate(leave.start)}–${leaveDate(leave.endInclusive)}"
+                        }
+                        Text(
+                            "$prefix · $rangeText · 期间不响铃",
+                            color = colors.caramel,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     val next = task.nextFireAt
                     if (next != null && task.enabled) {
                         Spacer(Modifier.height(3.dp))

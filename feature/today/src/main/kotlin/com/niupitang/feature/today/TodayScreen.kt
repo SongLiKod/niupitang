@@ -56,6 +56,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
@@ -74,10 +75,13 @@ import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.engine.AckMode
 import com.niupitang.domain.engine.StrengthPolicy
+import com.niupitang.domain.model.CalendarEvent
+import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -88,11 +92,13 @@ fun TodayScreen(
     onOpenTask: (Long) -> Unit,
     onOpenLog: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenMute: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val calendarSuggestion by viewModel.calendarSuggestion.collectAsStateWithLifecycle()
+    val activeMeeting by viewModel.activeMeeting.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val navCollapsed = LocalNavCollapsed.current
     val context = LocalContext.current
@@ -124,6 +130,13 @@ fun TodayScreen(
                     subtitle = "黏上了，就甩不掉",
                     actions = {
                         SugarIconButton(
+                            icon = SugarIcons.Mute,
+                            contentDescription = "临时静音",
+                            onClick = onOpenMute,
+                            tint = if (state.activeMute != null) colors().alert else colors().caramel,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        SugarIconButton(
                             icon = SugarIcons.Mic,
                             contentDescription = "语音加任务",
                             onClick = onVoiceCreate,
@@ -143,6 +156,17 @@ fun TodayScreen(
                         }
                     },
                 )
+            }
+            if (state.activeMute != null || activeMeeting != null) {
+                item {
+                    MuteStatusCard(
+                        activeMute = state.activeMute,
+                        activeMeeting = activeMeeting,
+                        now = state.now,
+                        onCancelMute = { state.activeMute?.let(viewModel::cancelMute) },
+                        onOpenMute = onOpenMute,
+                    )
+                }
             }
             if (state.pending.isNotEmpty() || state.nextTask != null) {
                 item {
@@ -180,6 +204,8 @@ fun TodayScreen(
                         now = state.now,
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        leaveRange = state.leaveRanges[task.id],
+                        muteWindow = state.activeMute,
                         onComplete = { viewModel.complete(task) },
                         onSnooze = { viewModel.snooze(task) },
                         onOpen = { onOpenTask(task.id) },
@@ -246,6 +272,8 @@ fun TodayScreen(
                         onClick = { onOpenTask(task.id) },
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        leaveRange = state.leaveRanges[task.id],
+                        muteWindow = state.activeMute,
                         modifier = Modifier.padding(horizontal = SugarSpacing.page),
                     )
                 }
@@ -536,11 +564,78 @@ private fun CalendarSuggestionCard(
 }
 
 @Composable
+private fun MuteStatusCard(
+    activeMute: MuteWindow?,
+    activeMeeting: CalendarEvent?,
+    now: java.time.Instant,
+    onCancelMute: () -> Unit,
+    onOpenMute: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    SugarCard(Modifier.fillMaxWidth().padding(horizontal = SugarSpacing.page)) {
+        if (activeMute != null) {
+            Text(
+                "已静音 · ${formatMuteClock(activeMute.endAt)} 自动恢复",
+                style = SugarText.topTitle.copy(fontSize = 16.sp),
+                color = colors.alert,
+            )
+            activeMute.label?.let {
+                Spacer(Modifier.height(3.dp))
+                Text(it, color = colors.ink, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "还剩 ${formatMuteRemaining(now, activeMute.endAt)}，期间照常提醒但不出声",
+                color = colors.ink2,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SugarOutlineButton(
+                    text = "结束静音",
+                    onClick = onCancelMute,
+                    modifier = Modifier.weight(1f),
+                )
+                SugarOutlineButton(
+                    text = "静音设置",
+                    onClick = onOpenMute,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        } else if (activeMeeting != null) {
+            Text(
+                "会议中 · 自动静音",
+                style = SugarText.topTitle.copy(fontSize = 16.sp),
+                color = colors.caramel,
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "${activeMeeting.title} · ${formatMuteClock(activeMeeting.end)} 结束前不出声",
+                color = colors.ink,
+                fontSize = 13.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(8.dp))
+            SugarOutlineButton(
+                text = "静音到散会",
+                onClick = onOpenMute,
+                modifier = Modifier.fillMaxWidth(),
+                icon = SugarIcons.Mute,
+            )
+        }
+    }
+}
+
+@Composable
 private fun PendingCard(
     task: com.niupitang.domain.model.Task,
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    leaveRange: ClosedRange<LocalDate>?,
+    muteWindow: com.niupitang.domain.model.MuteWindow?,
     onComplete: () -> Unit,
     onSnooze: () -> Unit,
     onOpen: () -> Unit,
@@ -559,6 +654,53 @@ private fun PendingCard(
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
+                if (task.muted) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "本任务已静音 · 不出声，完成不播报",
+                        color = colors.caramel,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
+                val leave = (leaveRange ?: task.leaveRange())?.takeIf { !it.endInclusive.isBefore(today) }
+                if (leave != null) {
+                    Spacer(Modifier.height(3.dp))
+                    val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                    val rangeText = if (leave.start == leave.endInclusive) {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日"
+                    } else {
+                        "${leave.start.monthValue}月${leave.start.dayOfMonth}日–" +
+                            "${leave.endInclusive.monthValue}月${leave.endInclusive.dayOfMonth}日"
+                    }
+                    Text(
+                        "$prefix · $rangeText · 期间不响铃",
+                        color = colors.caramel,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                if (muteWindow != null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "静音中 · 至 ${formatMuteClock(muteWindow.endAt)} 前不出声",
+                        color = colors.alert,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                    )
+                }
+                task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "备注：$note",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 appLabel?.let {
                     Spacer(Modifier.height(3.dp))
                     Text(
@@ -584,7 +726,11 @@ private fun PendingCard(
                 }
             }
             if (presentation.ackMode == AckMode.TAP) {
-                SugarPrimaryButton(text = "完成", onClick = onComplete, icon = SugarIcons.Check)
+                TapToComplete(
+                    onComplete = onComplete,
+                    label = "点一下完成",
+                    size = 104.dp,
+                )
             } else {
                 HoldToComplete(
                     onComplete = onComplete,

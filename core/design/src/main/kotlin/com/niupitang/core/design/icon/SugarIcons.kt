@@ -430,6 +430,42 @@ object SugarIcons {
         }
     }
 
+    /** 请假管理：日历里带暂停标记，避免和深色主题的月亮图标混淆。 */
+    val Leave: ImageVector = icon("sugar_leave") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(5f, 6f); lineTo(19f, 6f); lineTo(19f, 20f); lineTo(5f, 20f); close()
+            moveTo(8f, 3f); lineTo(8f, 7f)
+            moveTo(16f, 3f); lineTo(16f, 7f)
+            moveTo(5f, 10.5f); lineTo(19f, 10.5f)
+            moveTo(10f, 13.5f); lineTo(10f, 17f)
+            moveTo(14f, 13.5f); lineTo(14f, 17f)
+        }
+    }
+
+    /** 全屏提醒样式：画框里的山景与太阳。 */
+    val Style: ImageVector = icon("sugar_style") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+            moveTo(4f, 15.5f); lineTo(9f, 10.5f); lineTo(13f, 14.5f); lineTo(16f, 11.5f); lineTo(20f, 15.5f)
+            moveTo(9.2f, 8.5f); curveTo(9.7f, 8.5f, 10.1f, 8.9f, 10.1f, 9.4f)
+            curveTo(10.1f, 9.9f, 9.7f, 10.3f, 9.2f, 10.3f)
+            curveTo(8.7f, 10.3f, 8.3f, 9.9f, 8.3f, 9.4f)
+            curveTo(8.3f, 8.9f, 8.7f, 8.5f, 9.2f, 8.5f); close()
+        }
+    }
+
     val More: ImageVector = icon("sugar_more") {
         path(
             stroke = stroke(),
@@ -441,6 +477,24 @@ object SugarIcons {
             moveTo(5f, 12f); lineTo(5.1f, 12f)
             moveTo(12f, 12f); lineTo(12.1f, 12f)
             moveTo(19f, 12f); lineTo(19.1f, 12f)
+        }
+    }
+
+    /** 临时静音：斜线划过的铃铛。 */
+    val Mute: ImageVector = icon("sugar_mute") {
+        path(
+            stroke = stroke(),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            fill = null,
+        ) {
+            moveTo(6f, 16f); lineTo(6f, 10f)
+            curveTo(6f, 6.7f, 8.7f, 4f, 12f, 4f)
+            curveTo(15.3f, 4f, 18f, 6.7f, 18f, 10f)
+            lineTo(18f, 16f); lineTo(20f, 18f); lineTo(4f, 18f); close()
+            moveTo(10f, 21f); lineTo(14f, 21f)
+            moveTo(4f, 4f); lineTo(20f, 20f)
         }
     }
 }

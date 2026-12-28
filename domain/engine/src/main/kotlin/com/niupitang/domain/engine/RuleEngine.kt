@@ -26,18 +26,27 @@ object RuleEngine {
         after: Instant,
         zone: ZoneId,
         calendar: HolidayCalendar,
+        leaveRanges: List<ClosedRange<LocalDate>> = emptyList(),
     ): Instant? {
         if (!task.enabled) return null
         val maxOccurrences = task.maxOccurrences
         if (maxOccurrences != null && task.doneOccurrences >= maxOccurrences) return null
-        if (task.ruleType == RuleType.ONCE) return nextOnce(task, after, zone, calendar)
+        if (task.ruleType == RuleType.ONCE) return nextOnce(task, after, zone, calendar, leaveRanges)
 
         val endDate = task.endDate
         var date = after.atZone(zone).toLocalDate()
         val start = task.startDate
         if (start != null && date < start) date = start
 
-        repeat(lookaheadDays(task)) {
+        val today = after.atZone(zone).toLocalDate()
+        val latestLeaveEnd = (leaveRanges.map { it.endInclusive } + listOfNotNull(task.skipUntilDate)).maxOrNull()
+        val skipExtra = latestLeaveEnd?.let { end ->
+            if (end.isBefore(today)) 0L else ChronoUnit.DAYS.between(today, end) + 1L
+        } ?: 0L
+        val lookahead = maxOf(lookaheadDays(task).toLong(), skipExtra + 7L)
+            .coerceAtMost(10L * 366L)
+            .toInt()
+        repeat(lookahead) {
             if (endDate != null && date > endDate) return null
             if (start != null && date < start) {
                 date = date.plusDays(1)
@@ -45,6 +54,7 @@ object RuleEngine {
             }
             val instant = ZonedDateTime.of(date, triggerTime(task), zone).toInstant()
             if (instant.isAfter(after) &&
+                !isOnLeave(task, date, leaveRanges) &&
                 matchesRule(task, date) &&
                 matchesHoliday(task, date, calendar)
             ) {
@@ -60,10 +70,12 @@ object RuleEngine {
         after: Instant,
         zone: ZoneId,
         calendar: HolidayCalendar,
+        leaveRanges: List<ClosedRange<LocalDate>>,
     ): Instant? {
         if (task.doneOccurrences > 0) return null
         val base = task.startDate ?: task.createdAt.atZone(zone).toLocalDate()
         if (task.endDate != null && base > task.endDate) return null
+        if (isOnLeave(task, base, leaveRanges)) return null
         if (!matchesHoliday(task, base, calendar)) return null
         val instant = ZonedDateTime.of(base, triggerTime(task), zone).toInstant()
         return if (instant.isAfter(after)) instant else null
@@ -109,6 +121,12 @@ object RuleEngine {
         }
         return span.coerceAtMost(3L * 366L).toInt().coerceAtLeast(MAX_LOOKAHEAD_DAYS)
     }
+
+    private fun isOnLeave(
+        task: Task,
+        date: LocalDate,
+        leaveRanges: List<ClosedRange<LocalDate>>,
+    ): Boolean = task.isOnLeave(date) || leaveRanges.any { it.contains(date) }
 
     fun matchesHoliday(task: Task, date: LocalDate, calendar: HolidayCalendar): Boolean {
         val rest = calendar.isRestDay(date)

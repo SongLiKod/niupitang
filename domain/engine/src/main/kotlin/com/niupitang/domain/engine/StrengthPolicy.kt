@@ -20,7 +20,7 @@ enum class SoundMode {
 
 enum class AckMode { TAP, HOLD_600, HOLD_THEN_CONFIRM }
 
-const val CHANNEL_PRE = "alarm_pre"
+const val CHANNEL_PRE = "alarm_pre_v2"
 
 /**
  * 强提醒渠道。v2 是为了绕开老版本可能创建过的低重要性渠道：
