@@ -4,81 +4,17 @@ import androidx.room.withTransaction
 import com.niupitang.core.common.TimeText
 import com.niupitang.data.database.NiupitangDatabase
 import com.niupitang.data.database.ReminderLogDao
+import com.niupitang.data.database.ReminderLogEntity
 import com.niupitang.data.database.TaskDao
 import com.niupitang.domain.model.BackupRepository
 import com.niupitang.domain.model.CrashReportRepository
 import com.niupitang.domain.model.ImportSummary
-import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
-
-@Serializable
-data class BackupTask(
-    val id: Long,
-    val title: String,
-    val note: String? = null,
-    val enabled: Boolean = true,
-    val strengthLevel: String = "L2",
-    val autoEscalate: Boolean = true,
-    val nagLimitDaily: Int = 20,
-    val forceLoud: Boolean = false,
-    val muted: Boolean = false,
-    val fullscreenStyleMode: String = "DEFAULT",
-    val fullscreenStyleId: String? = null,
-    val fullscreenRandomCategory: String? = null,
-    val state: String = "SCHEDULED",
-    val triggerHour: Int,
-    val triggerMinute: Int,
-    val ruleType: String,
-    val weekdaysMask: Int = 0,
-    val intervalN: Int = 1,
-    val intervalUnit: String? = "DAY",
-    val startDate: String? = null,
-    val endDate: String? = null,
-    val maxOccurrences: Int? = null,
-    val doneOccurrences: Int = 0,
-    val holidayPolicy: String = "IGNORE",
-    val preAlertMinutes: Int = 0,
-    val repeatIntervalMinutes: Int = 5,
-    val snoozeMinutes: Int = 10,
-    val soundUri: String? = null,
-    val appPackage: String? = null,
-    val appDeeplink: String? = null,
-    val appLabel: String? = null,
-    val locationPresetId: Long? = null,
-    val skipFromDate: String? = null,
-    val skipUntilDate: String? = null,
-    val nextFireAt: Long? = null,
-    val lastFireAt: Long? = null,
-    val createdAt: Long,
-    val updatedAt: Long,
-)
-
-@Serializable
-data class BackupLog(
-    val id: Long,
-    val taskId: Long,
-    val firedAt: Long,
-    val expectedAt: Long? = null,
-    val channel: String,
-    val strength: String,
-    val action: String? = null,
-    val attemptNo: Int = 1,
-    val launchResult: String? = null,
-    val ackAt: Long? = null,
-)
-
-@Serializable
-data class BackupFile(
-    val version: Int = 1,
-    val exportedAt: Long,
-    val tasks: List<BackupTask> = emptyList(),
-    val logs: List<BackupLog> = emptyList(),
-)
 
 @Singleton
 class BackupRepositoryImpl @Inject constructor(
@@ -86,6 +22,7 @@ class BackupRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val logDao: ReminderLogDao,
     private val crashReportRepository: CrashReportRepository,
+    private val settingsRepository: SettingsRepository,
 ) : BackupRepository {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -119,7 +56,32 @@ class BackupRepositoryImpl @Inject constructor(
                 attemptNo = e.attemptNo, launchResult = e.launchResult, ackAt = e.ackAt,
             )
         }
-        json.encodeToString(BackupFile.serializer(), BackupFile(1, System.currentTimeMillis(), tasks, logs))
+        val settings = settingsRepository.current().toBackupSettings()
+        val presets = db.locationPresetDao().getAll().map { e ->
+            BackupLocationPreset(
+                id = e.id, name = e.name, lat = e.lat, lng = e.lng,
+                address = e.address, updatedAt = e.updatedAt,
+            )
+        }
+        val geoReminders = db.geoReminderDao().getAll().map { e ->
+            BackupGeoReminder(
+                id = e.id, title = e.title, note = e.note, presetId = e.presetId,
+                trigger = e.triggerType, radiusMeters = e.radiusMeters, enabled = e.enabled,
+                lastTriggeredAt = e.lastTriggeredAt, createdAt = e.createdAt, updatedAt = e.updatedAt,
+            )
+        }
+        json.encodeToString(
+            BackupFile.serializer(),
+            BackupFile(
+                version = 2,
+                exportedAt = System.currentTimeMillis(),
+                tasks = tasks,
+                logs = logs,
+                settings = settings,
+                locationPresets = presets,
+                geoReminders = geoReminders,
+            ),
+        )
     }
 
     override suspend fun importJson(jsonText: String): ImportSummary = withContext(Dispatchers.IO) {
@@ -130,7 +92,7 @@ class BackupRepositoryImpl @Inject constructor(
             taskDao.insertAllReplace(file.tasks.map { it.toEntity() })
             file.logs.forEach { l ->
                 logDao.insert(
-                    com.niupitang.data.database.ReminderLogEntity(
+                    ReminderLogEntity(
                         id = l.id, taskId = l.taskId, firedAt = l.firedAt,
                         expectedAt = l.expectedAt, channel = l.channel, strength = l.strength,
                         action = l.action, attemptNo = l.attemptNo,
@@ -138,8 +100,25 @@ class BackupRepositoryImpl @Inject constructor(
                     )
                 )
             }
+            file.locationPresets.forEach { preset ->
+                db.locationPresetDao().upsert(preset.toEntity())
+            }
+            file.geoReminders.forEach { reminder ->
+                db.geoReminderDao().upsert(reminder.toEntity())
+            }
         }
-        ImportSummary(tasks = file.tasks.size, logs = file.logs.size, replaced = replaced)
+        // 旧版备份没有 settings 字段，此时保持本机配置不变。
+        file.settings?.let { backupSettings ->
+            settingsRepository.update { backupSettings.toAppSettings() }
+        }
+        ImportSummary(
+            tasks = file.tasks.size,
+            logs = file.logs.size,
+            replaced = replaced,
+            locationPresets = file.locationPresets.size,
+            geoReminders = file.geoReminders.size,
+            settingsRestored = file.settings != null,
+        )
     }
 
     override suspend fun exportDiagnostics(): String = withContext(Dispatchers.IO) {

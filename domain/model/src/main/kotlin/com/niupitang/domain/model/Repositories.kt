@@ -111,7 +111,14 @@ interface BackupRepository {
     suspend fun exportDiagnostics(): String
 }
 
-data class ImportSummary(val tasks: Int, val logs: Int, val replaced: Int)
+data class ImportSummary(
+    val tasks: Int,
+    val logs: Int,
+    val replaced: Int,
+    val locationPresets: Int = 0,
+    val geoReminders: Int = 0,
+    val settingsRestored: Boolean = false,
+)
 
 data class HolidayEntry(val date: String, val name: String, val type: HolidayType)
 

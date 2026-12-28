@@ -182,7 +182,7 @@ class AlarmOverlayController @Inject constructor(
                         if (!celebrating) {
                             celebrating = true
                             coroutineScope.launch {
-                                delay(760)
+                                delay(980)
                                 finish(ReminderAction.COMPLETE, currentTask.id)
                             }
                         }

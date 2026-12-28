@@ -201,7 +201,7 @@ private fun AlarmScreen(
         if (!celebrating) {
             celebrating = true
             scope.launch {
-                delay(760)
+                delay(980)
                 onComplete()
             }
         }

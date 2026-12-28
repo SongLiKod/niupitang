@@ -749,12 +749,12 @@ fun SettingsScreen(
                 item { DividerLine() }
                 item { SugarSectionTitle("数据") }
                 item {
-                    SugarSettingRow("导出 JSON 备份", "任务与记录完整导出", SugarIcons.Download) {
+                    SugarSettingRow("导出 JSON 备份", "任务、记录、配置与模拟位置完整导出", SugarIcons.Download) {
                         exportLauncher.launch("niupitang-backup.json")
                     }
                 }
                 item {
-                    SugarSettingRow("导入 JSON", "按 id 去重覆盖，导入后自动重排", SugarIcons.Upload) {
+                    SugarSettingRow("导入 JSON", "覆盖同 id 数据，恢复配置与地点后重排", SugarIcons.Upload) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
                 }

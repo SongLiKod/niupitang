@@ -475,7 +475,7 @@ internal fun StyleFullscreenPreviewDialog(
     )
     LaunchedEffect(celebrating) {
         if (celebrating) {
-            delay(760)
+            delay(980)
             celebrating = false
         }
     }
