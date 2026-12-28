@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -16,8 +18,10 @@ import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.domain.engine.Presentation
 import com.niupitang.domain.engine.SoundMode
 import com.niupitang.domain.engine.CHANNEL_ONGOING
+import com.niupitang.domain.engine.CHANNEL_ONGOING_SILENT
 import com.niupitang.domain.engine.CHANNEL_PRE
 import com.niupitang.domain.model.ReminderAction
+import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.GeoReminder
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -32,6 +36,21 @@ class NotificationFactory @Inject constructor(
 
     fun createChannels() {
         val ongoing = ongoingChannel(CHANNEL_ONGOING, "提醒进行中")
+        val ongoingSilent = ongoingChannel(CHANNEL_ONGOING_SILENT, "提醒进行中（静音）").apply {
+            description = "静音窗口内仍保留全屏与常驻提醒，但不出声、不振动"
+            enableVibration(false)
+            vibrationPattern = null
+        }
+        val fullscreenAlert = NotificationChannel(
+            CHANNEL_FULLSCREEN_ALERT,
+            "全屏提醒拉起",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "锁屏时用系统全屏通知拉起全屏提醒页；不出声、不重复振动"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val pre = NotificationChannel(
             CHANNEL_PRE,
             "预提醒",
@@ -40,17 +59,64 @@ class NotificationFactory @Inject constructor(
             description = "提前几分钟的轻提醒，可划掉、无声"
             setSound(null, null)
             enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val digest = NotificationChannel(
-            "daily_digest",
-            "今日概览",
+            DIGEST_CHANNEL_L1,
+            "今日概览（糖霜）",
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "每天 08:00 一条今日任务汇总" }
+        ).apply {
+            description = "每日概览：低优先级静默通知，不打扰"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val digestL2 = NotificationChannel(
+            DIGEST_CHANNEL_L2,
+            "今日概览（粘手）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：顶部弹出并振动，不出声"
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val digestL3 = NotificationChannel(
+            DIGEST_CHANNEL_L3,
+            "今日概览（拉丝）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：全屏唤起并响系统闹钟音"
+            setSound(alarmSound, alarmAttributes)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val digestL4 = NotificationChannel(
+            DIGEST_CHANNEL_L4,
+            "今日概览（糊住）",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "每日概览：全屏唤起、闹钟音；获得授权时尝试穿透勿扰"
+            setSound(alarmSound, alarmAttributes)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 350, 220, 350)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val health = NotificationChannel(
             "system_health",
             "权限提醒",
             NotificationManager.IMPORTANCE_LOW,
-        ).apply { description = "白名单失效、节假日数据过期等系统健康提示" }
+        ).apply {
+            description = "白名单失效、节假日数据过期等系统健康提示"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         val guard = NotificationChannel(
             CHANNEL_GUARD,
             "后台守护",
@@ -60,6 +126,17 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val muteStatus = NotificationChannel(
+            CHANNEL_MUTE_STATUS,
+            "临时静音",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "临时静音结束时提示提醒已恢复"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val voiceWake = NotificationChannel(
             VoiceWakeContract.CHANNEL_ONGOING,
@@ -70,6 +147,7 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val voiceWakeAlert = NotificationChannel(
             VoiceWakeContract.CHANNEL_ALERT,
@@ -79,7 +157,7 @@ class NotificationFactory @Inject constructor(
             description = "听到唤醒词后，尝试把语音页带到前台"
             setSound(null, null)
             enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val geoReminder = NotificationChannel(
             GEO_CHANNEL,
@@ -87,6 +165,7 @@ class NotificationFactory @Inject constructor(
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = "到达或离开保存地点时提醒；只在本地判断位置"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val reminderGroup = NotificationChannel(
             GROUP_CHANNEL,
@@ -97,14 +176,21 @@ class NotificationFactory @Inject constructor(
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannels(
             listOf(
                 ongoing,
+                ongoingSilent,
+                fullscreenAlert,
                 pre,
                 digest,
+                digestL2,
+                digestL3,
+                digestL4,
                 health,
                 guard,
+                muteStatus,
                 voiceWake,
                 voiceWakeAlert,
                 geoReminder,
@@ -114,6 +200,7 @@ class NotificationFactory @Inject constructor(
         // 穿透勿扰渠道需要「勿扰访问权限」。权限拿到后再创建，避免渠道在
         // 无权限时以 bypassDnd=false 固化，之后无法调高。
         ensureBypassChannel()
+        ensureDigestBypassChannel()
         // 老版本使用 alarm_ongoing；它的重要性可能已被设为非 HIGH，导致
         // Full-Screen Intent 被系统静默忽略。清掉旧渠道，避免两套同名渠道。
         runCatching { manager.deleteNotificationChannel("alarm_ongoing") }
@@ -141,6 +228,32 @@ class NotificationFactory @Inject constructor(
         }
     }
 
+    private fun ensureDigestBypassChannel() {
+        if (!dndAccessGranted()) return
+        if (manager.getNotificationChannel(DIGEST_CHANNEL_L4_BYPASS) != null) return
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        val alarmAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        runCatching {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    DIGEST_CHANNEL_L4_BYPASS,
+                    "今日概览（糊住·穿透勿扰）",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "每日概览：全屏唤起、闹钟音并穿透勿扰"
+                    setSound(alarmSound, alarmAttributes)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 350, 220, 350)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
+                },
+            )
+        }
+    }
+
     /** 是否已授予「勿扰访问权限」。未授权时 L4 降级为普通高优先级提醒。 */
     fun dndAccessGranted(): Boolean =
         runCatching { manager.isNotificationPolicyAccessGranted }.getOrDefault(false)
@@ -160,11 +273,25 @@ class NotificationFactory @Inject constructor(
         } else {
             presentation.channelId
         }
+        val status = reminderStatusLine(attempt)
+        val detail = buildString {
+            append(status)
+            task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                append('\n')
+                append(note)
+            }
+            append("\n点一下打开提醒页，可完成、稍后或跳过")
+        }
+        val accent = if (presentation.alertTint) 0xFFC0452F.toInt() else 0xFFC87A33.toInt()
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_sugar)
-            .setContentTitle(if (presentation.alertTint) "还在等你" else task.title)
-            .setContentText(nagText(task, attempt))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(nagText(task, attempt)))
+            .setContentTitle(task.title)
+            .setContentText(status)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText(detail)
+                    .setSummaryText("第 $attempt 次提醒"),
+            )
             .setContentIntent(content)
             .setOngoing(presentation.ongoing)
             .setAutoCancel(false)
@@ -172,8 +299,7 @@ class NotificationFactory @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(if (presentation.ongoing) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(0xFFC87A33.toInt())
-            .setProgress(task.nagLimitDaily.coerceAtLeast(1), attempt.coerceAtMost(task.nagLimitDaily), false)
+            .setColor(accent)
             .addAction(action(task.id, ReminderAction.COMPLETE, "完成", 1))
             .addAction(action(task.id, ReminderAction.SNOOZE, "稍后 ${task.snoozeMinutes} 分钟", 2))
             .addAction(action(task.id, ReminderAction.SKIP, "跳过今天", 3))
@@ -189,12 +315,37 @@ class NotificationFactory @Inject constructor(
         return builder.build()
     }
 
-    private fun nagText(task: Task, attempt: Int): String = when {
-        attempt <= 1 -> if (task.strengthLevel.label == "糖霜") "该${task.title}了，别装没看见" else
-            "该${task.title}了，别装没看见"
-        attempt == 2 -> "还在等你"
-        attempt == 3 -> "第 3 次了，真的"
-        else -> "我还在，第 $attempt 次了"
+    /** 锁屏专用：单独一条高重要性通知负责触发系统 fullScreenIntent，避免前台服务通知更新吞掉全屏拉起。 */
+    fun fullScreenAlertNotification(task: Task, attempt: Int): Notification {
+        val content = alarmPendingIntent(task.id, attempt, 100)
+        return NotificationCompat.Builder(context, CHANNEL_FULLSCREEN_ALERT)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle(task.title)
+            .setContentText(reminderStatusLine(attempt))
+            .setContentIntent(content)
+            .setFullScreenIntent(content, true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setGroup(GROUP_REMINDERS)
+            .setTimeoutAfter(120_000L)
+            .build()
+    }
+
+    fun postFullScreenAlert(taskId: Long, task: Task, attempt: Int) {
+        notify(fullScreenAlertId(taskId), fullScreenAlertNotification(task, attempt))
+    }
+
+    fun fullScreenAlertId(taskId: Long): Int = 0x40000000 or stableId(taskId)
+
+    private fun reminderStatusLine(attempt: Int): String = when {
+        attempt <= 1 -> "到点啦 · 别装没看见"
+        attempt == 2 -> "还在等你 · 第 2 次提醒"
+        attempt == 3 -> "第 3 次了 · 真的该处理了"
+        else -> "第 $attempt 次了 · 我还在等你"
     }
 
     fun preAlertNotification(task: Task): Notification {
@@ -206,16 +357,78 @@ class NotificationFactory @Inject constructor(
             .setContentIntent(content)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
 
-    fun digestNotification(count: Int, first: String?): Notification =
-        NotificationCompat.Builder(context, "daily_digest")
+    fun digestNotification(
+        count: Int,
+        lines: List<String>,
+        level: StrengthLevel = StrengthLevel.L1,
+    ): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_DAILY_DIGEST,
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = if (count == 0) "今天没有待办，轻松一下" else "今天糖没黏上 $count 件事"
+        val shown = lines.take(MAX_DIGEST_LINES)
+        val more = count - shown.size
+        val inbox = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        shown.forEach { inbox.addLine(it) }
+        if (more > 0) inbox.addLine("…还有 $more 件")
+        val summary = when {
+            count == 0 -> "今天干净，糖没黏上任何事。"
+            else -> shown.joinToString("；") + if (more > 0) "；等 $count 件" else ""
+        }
+        val channelId = when (level) {
+            StrengthLevel.L1 -> DIGEST_CHANNEL_L1
+            StrengthLevel.L2 -> DIGEST_CHANNEL_L2
+            StrengthLevel.L3 -> DIGEST_CHANNEL_L3
+            StrengthLevel.L4 -> {
+                ensureDigestBypassChannel()
+                if (manager.getNotificationChannel(DIGEST_CHANNEL_L4_BYPASS)?.canBypassDnd() == true) {
+                    DIGEST_CHANNEL_L4_BYPASS
+                } else {
+                    DIGEST_CHANNEL_L4
+                }
+            }
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_sugar)
-            .setContentTitle("今天糖没黏上 ${count} 件事")
-            .setContentText(first?.let { "先看：$it" } ?: "今天干净，糖没黏上任何事。")
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(inbox)
+            .setContentIntent(contentIntent)
+            .setNumber(count)
             .setAutoCancel(true)
-            .build()
+            .setCategory(
+                if (level >= StrengthLevel.L3) {
+                    NotificationCompat.CATEGORY_ALARM
+                } else {
+                    NotificationCompat.CATEGORY_REMINDER
+                },
+            )
+            .setPriority(
+                if (level == StrengthLevel.L1) {
+                    NotificationCompat.PRIORITY_LOW
+                } else {
+                    NotificationCompat.PRIORITY_HIGH
+                },
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFF9A521F.toInt())
+        if (level >= StrengthLevel.L2) {
+            builder.setVibrate(longArrayOf(0, 350, 220, 350))
+        }
+        if (level >= StrengthLevel.L3) {
+            builder.setFullScreenIntent(contentIntent, true)
+        }
+        return builder.build()
+    }
 
     fun healthNotification(message: String): Notification =
         NotificationCompat.Builder(context, "system_health")
@@ -223,7 +436,30 @@ class NotificationFactory @Inject constructor(
             .setContentTitle("牛皮糖需要你看一眼")
             .setContentText(message)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
+
+    fun muteEndedNotification(): Notification {
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setClassName(context.packageName, "com.niupitang.app.MainActivity")
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            REQUEST_MUTE_STATUS,
+            launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CHANNEL_MUTE_STATUS)
+            .setSmallIcon(R.drawable.ic_notification_sugar)
+            .setContentTitle("静音结束，提醒已恢复")
+            .setContentText("接下来按原规则继续提醒你")
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setColor(0xFFC87A33.toInt())
+            .build()
+    }
 
     /**
      * 后台守护服务的常驻通知。低重要性、无声，只负责让用户知道
@@ -285,6 +521,7 @@ class NotificationFactory @Inject constructor(
             .setContentText("点一下开启「全屏通知」；否则强提醒只会响铃。")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build()
     }
@@ -304,6 +541,7 @@ class NotificationFactory @Inject constructor(
             .setContentText("点一下允许牛皮糖访问勿扰设置；否则只能按普通提醒响铃。")
             .setContentIntent(pi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .build()
     }
@@ -325,6 +563,7 @@ class NotificationFactory @Inject constructor(
 
     fun cancelAll(taskId: Long) {
         cancel(notificationId(taskId))
+        cancel(fullScreenAlertId(taskId))
         cancel(preAlertNotificationId(taskId))
         cancel(permissionNotificationId(taskId))
         cancel(dndPermissionNotificationId(taskId))
@@ -400,7 +639,7 @@ class NotificationFactory @Inject constructor(
             .setTimeoutAfter(60_000L)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setColor(0xFFC87A33.toInt())
             .build()
     }
@@ -531,12 +770,22 @@ class NotificationFactory @Inject constructor(
     companion object {
         const val CHANNEL_GUARD = "system_guard"
         const val CHANNEL_ONGOING_BYPASS = "alarm_ongoing_bypass_v1"
+        const val CHANNEL_MUTE_STATUS = "mute_status"
+        const val CHANNEL_FULLSCREEN_ALERT = "alarm_fullscreen_alert_v1"
+        const val DIGEST_CHANNEL_L1 = "daily_digest_l1"
+        const val DIGEST_CHANNEL_L2 = "daily_digest_l2"
+        const val DIGEST_CHANNEL_L3 = "daily_digest_l3"
+        const val DIGEST_CHANNEL_L4 = "daily_digest_l4"
+        const val DIGEST_CHANNEL_L4_BYPASS = "daily_digest_l4_bypass"
         const val GEO_CHANNEL = "geo_reminder"
         const val GROUP_CHANNEL = "reminder_group"
         const val GROUP_REMINDERS = "niupitang_reminders"
         const val SUMMARY_NOTIFICATION_ID = 7199
         const val GUARD_NOTIFICATION_ID = 7002
         private const val REQUEST_DND_PERMISSION = 7003
+        private const val REQUEST_DAILY_DIGEST = 7004
+        private const val REQUEST_MUTE_STATUS = 7005
+        private const val MAX_DIGEST_LINES = 8
     }
 
     fun notificationId(taskId: Long): Int = 0x10000000 or stableId(taskId)

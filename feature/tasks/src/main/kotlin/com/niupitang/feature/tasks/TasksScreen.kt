@@ -69,6 +69,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun TasksScreen(
     onCreateTask: () -> Unit,
     onVoiceCreate: () -> Unit,
+    onOpenLeaves: () -> Unit,
+    onOpenAlarmStyle: () -> Unit,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TasksViewModel = hiltViewModel(),
@@ -109,6 +111,18 @@ fun TasksScreen(
                         scrollOffset = listState.firstVisibleItemScrollOffset,
                         subtitle = "横滑：完成 / 暂停 · 操作前会确认",
                         actions = {
+                            SugarIconButton(
+                                icon = SugarIcons.Leave,
+                                contentDescription = "暂停计划",
+                                onClick = onOpenLeaves,
+                                tint = colors.caramel,
+                            )
+                            SugarIconButton(
+                                icon = SugarIcons.Style,
+                                contentDescription = "全屏提醒样式",
+                                onClick = onOpenAlarmStyle,
+                                tint = colors.caramel,
+                            )
                             SugarIconButton(
                                 icon = SugarIcons.Mic,
                                 contentDescription = "语音加任务",
@@ -156,6 +170,8 @@ fun TasksScreen(
                             now = state.now,
                             appLabel = appLabel,
                             soundLabel = soundLabel,
+                            leaveRange = state.leaveRanges[task.id],
+                            activeMute = state.activeMute,
                             onClick = { onOpenTask(task.id) },
                             onComplete = { pendingComplete = task },
                             onToggle = { pendingToggle = task },
@@ -290,6 +306,8 @@ private fun SwipeableTaskRow(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    leaveRange: ClosedRange<java.time.LocalDate>?,
+    activeMute: com.niupitang.domain.model.MuteWindow?,
     onClick: () -> Unit,
     onComplete: () -> Unit,
     onToggle: () -> Unit,
@@ -343,6 +361,8 @@ private fun SwipeableTaskRow(
                 onClick = onClick,
                 appLabel = appLabel,
                 soundLabel = soundLabel,
+                leaveRange = leaveRange,
+                muteWindow = activeMute,
                 trailing = {
                     TaskActionsMenu(
                         task = task,
@@ -423,3 +443,5 @@ private fun TaskActionsMenu(
         }
     }
 }
+
+

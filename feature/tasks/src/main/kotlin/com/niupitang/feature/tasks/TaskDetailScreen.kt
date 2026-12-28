@@ -39,6 +39,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarConfirmDialog
@@ -65,6 +66,8 @@ import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskState
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun TaskDetailScreen(
@@ -126,7 +129,7 @@ fun TaskDetailScreen(
                 contentPadding = PaddingValues(bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                item { DetailHero(task, state.now) }
+                item { DetailHero(task, state.now, state.leaveRange, state.activeMute) }
                 item {
                     ReminderReliabilityCard(
                         task.strengthLevel,
@@ -138,11 +141,19 @@ fun TaskDetailScreen(
                         Text("规则", style = SugarText.topTitle.copy(fontSize = 16.sp), color = colors.ink)
                         Spacer(Modifier.height(6.dp))
                         Text(task.ruleSummary(), color = colors.ink2, fontSize = 13.sp)
+                        task.note?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                            Text("备注：$note", color = colors.ink2, fontSize = 13.sp, lineHeight = 19.sp)
+                        }
                         if (task.maxOccurrences != null) {
                             Text("总次数 ${task.doneOccurrences}/${task.maxOccurrences}", color = colors.ink2, fontSize = 13.sp)
                         }
                         if (task.endDate != null) {
                             Text("截止日期 ${task.endDate}", color = colors.ink2, fontSize = 13.sp)
+                        }
+                        val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
+                        state.leaveRange?.let { leave ->
+                            val prefix = if (!leave.start.isAfter(today)) "暂停中" else "已安排暂停"
+                            Text("$prefix：${leave.start} 至 ${leave.endInclusive}（期间不响铃）", color = colors.caramel, fontSize = 13.sp)
                         }
                         if (task.preAlertMinutes > 0) {
                             Text("提前 ${task.preAlertMinutes} 分钟轻提醒", color = colors.ink2, fontSize = 13.sp)
@@ -157,6 +168,13 @@ fun TaskDetailScreen(
                             color = colors.ink2,
                             fontSize = 13.sp,
                         )
+                        val styleSummary = when (task.fullscreenStyleMode) {
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.DEFAULT -> "全屏样式：跟随全局"
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.SPECIFIC -> "全屏样式：指定样式"
+                            com.niupitang.domain.model.TaskFullscreenStyleMode.RANDOM ->
+                                "全屏样式：随机（${task.fullscreenRandomCategory?.label ?: "全部样式"}）"
+                        }
+                        Text(styleSummary, color = colors.ink2, fontSize = 13.sp)
                         if (task.appLabel != null) {
                             Text("目标应用：${task.appLabel}（打开应用并尝试进入相关页面）", color = colors.ink2, fontSize = 13.sp)
                         }
@@ -243,7 +261,12 @@ fun TaskDetailScreen(
 }
 
 @Composable
-private fun DetailHero(task: Task, now: java.time.Instant) {
+private fun DetailHero(
+    task: Task,
+    now: java.time.Instant,
+    leaveRange: ClosedRange<LocalDate>?,
+    activeMute: com.niupitang.domain.model.MuteWindow?,
+) {
     val colors = LocalSugarColors.current
     SugarCard(
         Modifier
@@ -257,14 +280,16 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StrengthBadge(task.strengthLevel, alertTint = task.state == TaskState.AWAITING_ACK)
                     Spacer(Modifier.width(8.dp))
+                    val today = LocalDate.now()
                     Text(
-                        when (task.state) {
-                            TaskState.AWAITING_ACK -> "催办中"
-                            TaskState.SNOOZED -> "已延后"
-                            TaskState.SKIPPED -> "今天跳过"
-                            TaskState.ARCHIVED -> "已归档"
-                            TaskState.DONE -> "已完成"
-                            TaskState.SCHEDULED -> if (task.enabled) "待触发" else "已暂停"
+                        when {
+                            leaveRange?.contains(today) == true -> "暂停中"
+                            task.state == TaskState.AWAITING_ACK -> "催办中"
+                            task.state == TaskState.SNOOZED -> "已延后"
+                            task.state == TaskState.SKIPPED -> "今天跳过"
+                            task.state == TaskState.ARCHIVED -> "已归档"
+                            task.state == TaskState.DONE -> "已完成"
+                            else -> if (task.enabled) "待触发" else "已暂停"
                         },
                         color = if (task.state == TaskState.AWAITING_ACK) colors.alert else colors.ink2,
                         fontSize = 12.sp,
@@ -276,6 +301,28 @@ private fun DetailHero(task: Task, now: java.time.Instant) {
                     color = colors.ink2,
                     fontSize = 12.sp,
                 )
+                if (task.muted && task.enabled &&
+                    task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                ) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "本任务已静音 · 不出声，完成不播报",
+                        color = colors.caramel,
+                        fontSize = 12.sp,
+                    )
+                }
+                if (activeMute != null && task.enabled &&
+                    task.state != TaskState.DONE && task.state != TaskState.ARCHIVED
+                ) {
+                    Spacer(Modifier.height(3.dp))
+                    val endTime = activeMute.endAt.atZone(ZoneId.systemDefault())
+                        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                    Text(
+                        "静音中 · 至 $endTime 前不出声",
+                        color = colors.alert,
+                        fontSize = 12.sp,
+                    )
+                }
             }
             MascotSugar(
                 stretch = StrengthPolicy.base(task.strengthLevel).mascotStretch,
@@ -330,11 +377,17 @@ private fun DetailActions(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (ackMode == AckMode.TAP) {
-                    SugarPrimaryButton(
-                        text = "完成",
-                        onClick = onComplete,
+                    TapToComplete(
+                        onComplete = onComplete,
+                        label = "点一下完成",
+                        size = 106.dp,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text(
+                        "点一下就能完成；完成后按规则排下一次",
+                        color = colors.ink2,
+                        fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
-                        icon = SugarIcons.Check,
                     )
                 } else {
                     HoldToComplete(

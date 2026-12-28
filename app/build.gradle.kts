@@ -53,6 +53,7 @@ dependencies {
     implementation(project(":feature:log"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:alarm"))
+    implementation(project(":feature:fullscreenstyle"))
     implementation(project(":service:alarmcore"))
     implementation(project(":service:launcher"))
     implementation(project(":service:location"))

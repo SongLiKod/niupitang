@@ -4,14 +4,15 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,99 @@ import com.niupitang.core.design.theme.SugarText
 import kotlinx.coroutines.launch
 
 /**
+ * 点一下完成：与 [HoldToComplete] 使用同一套圆形外观，只把交互换成单击，
+ * 用于低强度提醒，保证所有全屏提醒页的完成按钮都是统一的圆形。
+ */
+@Composable
+fun TapToComplete(
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "点一下完成",
+    size: Dp = 132.dp,
+    enabled: Boolean = true,
+) {
+    val colors = LocalSugarColors.current
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var fired by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) progress.snapTo(0f)
+    }
+
+    Box(
+        modifier
+            .size(size)
+            .background(
+                colors.caramel.copy(alpha = if (enabled) 0.10f else 0.05f),
+                CircleShape,
+            )
+            .semantics { contentDescription = "完成" }
+            .pointerInput(enabled, size) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        fired = false
+                        val job = scope.launch {
+                            progress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(600, easing = LinearEasing),
+                            )
+                            if (!fired && progress.value >= 1f) {
+                                fired = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onComplete()
+                            }
+                        }
+                        val released = tryAwaitRelease()
+                        job.cancel()
+                        if (!fired && released) {
+                            fired = true
+                            onComplete()
+                        }
+                        progress.snapTo(0f)
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(size)) {
+            val stroke = 5.dp.toPx()
+            val radius = (this.size.minDimension - stroke) / 2f
+            drawCircle(
+                color = colors.caramel.copy(alpha = if (enabled) 0.18f else 0.10f),
+                radius = radius,
+                style = Stroke(width = stroke),
+            )
+            if (progress.value > 0.001f) {
+                drawArc(
+                    color = colors.caramel,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress.value,
+                    useCenter = false,
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
+                    style = Stroke(width = stroke, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "完成",
+                color = if (enabled) colors.ink else colors.ink2,
+                style = SugarText.countdownSmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
+            )
+            Text(
+                text = label,
+                color = colors.ink2,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/**
  * 长按完成环：外圈 600ms 走完触发 onComplete，中途松手回弹到 0。
  * 单击无效，适合 L3/L4 防误触。
  */
@@ -44,21 +138,29 @@ fun HoldToComplete(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
     label: String = "按住完成",
-    size: Dp = 156.dp,
+    size: Dp = 132.dp,
     holdMillis: Int = 600,
+    enabled: Boolean = true,
 ) {
     val colors = LocalSugarColors.current
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var fired by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) progress.snapTo(0f)
+    }
 
     Box(
         modifier
             .size(size)
-            .background(colors.caramel.copy(alpha = 0.10f), CircleShape)
+            .background(
+                colors.caramel.copy(alpha = if (enabled) 0.10f else 0.05f),
+                CircleShape,
+            )
             .semantics { contentDescription = "长按 $label" }
-            .pointerInput(holdMillis) {
+            .pointerInput(holdMillis, enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         fired = false
@@ -85,7 +187,7 @@ fun HoldToComplete(
             val stroke = 5.dp.toPx()
             val radius = (this.size.minDimension - stroke) / 2f
             drawCircle(
-                color = colors.caramel.copy(alpha = 0.18f),
+                color = colors.caramel.copy(alpha = if (enabled) 0.18f else 0.10f),
                 radius = radius,
                 style = Stroke(width = stroke),
             )
@@ -102,7 +204,7 @@ fun HoldToComplete(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = "完成",
-                color = colors.ink,
+                color = if (enabled) colors.ink else colors.ink2,
                 style = SugarText.countdownSmall.copy(fontSize = 34.sp, lineHeight = 38.sp),
             )
             Text(

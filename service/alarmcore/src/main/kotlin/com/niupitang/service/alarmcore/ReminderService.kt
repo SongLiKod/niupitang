@@ -1,5 +1,6 @@
 package com.niupitang.service.alarmcore
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.Service
 import android.content.Context
@@ -191,10 +192,9 @@ class ReminderService : Service() {
             is GateResult.Delay -> gate.plan
             is GateResult.Normal -> gate.plan
         }
-        // 用真正的提醒通知重新 startForeground（而不是向已存在的占位通知 notify 更新），
-        // 先启动全屏链路，再发通知/写日志。这样即使通知或数据库某一环失败，
-        // 提醒页也不会被连带吞掉。
-        if (effectivePlan.fullScreen) activityLauncher.show(awaiting, initialAttempt)
+        // 先发真正的提醒通知并挂成前台通知，让系统先按通知链路处理全屏 Intent；
+        // 再决定是否直接启动 Activity。锁屏时由系统 fullScreenIntent 拉起，
+        // 应用自己 startActivity 会被后台启动限制拦截，或把页面压到锁屏下面。
         runCatching {
             val actualId = notificationFactory.notificationId(taskId)
             val actual = notificationFactory.ongoingNotification(awaiting, effectivePlan, initialAttempt)
@@ -204,6 +204,7 @@ class ReminderService : Service() {
             activeNotifications[actualId] = actual
             startForegroundCompat(actualId, actual)
         }.onFailure { logger.e(TAG, "startForeground(actual) failed", it) }
+        if (effectivePlan.fullScreen) launchFullScreen(awaiting, effectivePlan, initialAttempt)
         if (effectivePlan.fullScreen &&
             !notificationFactory.fullScreenAllowed() &&
             !Settings.canDrawOverlays(this)
@@ -247,6 +248,36 @@ class ReminderService : Service() {
         nagLoop(awaiting, initialAttempt)
     }
 
+    /**
+     * 锁屏时额外投递一条独立的 fullScreenIntent 通知：前台服务通知只负责常驻，
+     * 独立的告警通知才能稳定触发系统全屏拉起；解锁时直接启动 Activity 即可。
+     */
+    private fun launchFullScreen(task: Task, plan: com.niupitang.domain.engine.Presentation, attempt: Int) {
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val locked = keyguard?.isKeyguardLocked == true || keyguard?.isDeviceLocked == true
+        val screenOff = power?.isInteractive == false
+        if (locked || screenOff) {
+            notificationFactory.postFullScreenAlert(task.id, task, attempt)
+        }
+        activityLauncher.show(task, attempt)
+    }
+
+    /**
+     * 静音窗口开始/结束或提前取消后，让正在进行的提醒立即按最新闸门重呈现：
+     * 静音中立即停声并保留提醒通知；恢复后立即恢复声音/全屏。
+     */
+    fun reapplyActivePresentation() {
+        val ids = activeTasks.keys.toList()
+        if (ids.isEmpty()) return
+        scope.launch {
+            ids.forEach { taskId ->
+                runCatching { present(taskId) }
+                    .onFailure { logger.e(TAG, "reapply presentation failed", it) }
+            }
+        }
+    }
+
     private suspend fun nagLoop(initialTask: Task, initialAttempt: Int) {
         var attempt = initialAttempt
         while (scope.isActive) {
@@ -272,17 +303,18 @@ class ReminderService : Service() {
             when (gate) {
                 is GateResult.Silent -> {
                     ringtonePlayer.stop(task.id)
-                    notificationFactory.notify(
-                        notificationFactory.notificationId(task.id),
-                        notificationFactory.ongoingNotification(task, gate.plan, attempt),
-                    )
+                    val notification = notificationFactory.ongoingNotification(task, gate.plan, attempt)
+                    val notificationId = notificationFactory.notificationId(task.id)
+                    activeNotifications[notificationId] = notification
+                    notificationFactory.notify(notificationId, notification)
+                    if (gate.plan.fullScreen) launchFullScreen(task, gate.plan, attempt)
                 }
                 is GateResult.Normal -> {
                     ringtonePlayer.play(task.id, gate.plan.sound, soundUri(task), scope, forceLoud = task.forceLoud)
                     val notification = notificationFactory.ongoingNotification(task, gate.plan, attempt)
                     activeNotifications[notificationFactory.notificationId(task.id)] = notification
                     notificationFactory.notify(notificationFactory.notificationId(task.id), notification)
-                    if (gate.plan.fullScreen) activityLauncher.show(task, attempt)
+                    if (gate.plan.fullScreen) launchFullScreen(task, gate.plan, attempt)
                 }
                 is GateResult.Delay -> Unit
             }
@@ -311,7 +343,6 @@ class ReminderService : Service() {
             is GateResult.Delay -> gate.plan
             is GateResult.Normal -> gate.plan
         }
-        if (plan.fullScreen) activityLauncher.show(task, attempt)
         if (plan.sound == SoundMode.NONE) {
             ringtonePlayer.stop(taskId)
         } else {
@@ -322,6 +353,7 @@ class ReminderService : Service() {
         activeNotifications[id] = notification
         notificationFactory.notify(id, notification)
         startForegroundCompat(id, notification)
+        if (plan.fullScreen) launchFullScreen(task, plan, attempt)
     }
 
     private suspend fun awaitStateOrTimeout(taskId: Long, millis: Long): Boolean {
@@ -489,6 +521,10 @@ class ReminderService : Service() {
             runCatching {
                 context.startService(Intent(context, ReminderService::class.java).setAction(ACTION_STOP_ALL))
             }
+        }
+
+        fun refreshActiveReminders() {
+            instance?.reapplyActivePresentation()
         }
     }
 }

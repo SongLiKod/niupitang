@@ -37,6 +37,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val themeId = stringPreferencesKey("theme_id")
         val themeMode = stringPreferencesKey("theme_mode")
         val alarmVisualStyle = stringPreferencesKey("alarm_visual_style")
+        val selectedReminderStyleId = stringPreferencesKey("selected_reminder_style_id")
         val customSeed = longPreferencesKey("custom_seed")
         val customBg = longPreferencesKey("custom_bg")
         val defaultStrength = stringPreferencesKey("default_strength")
@@ -48,6 +49,9 @@ class SettingsRepositoryImpl @Inject constructor(
         val soundUri = stringPreferencesKey("sound_uri")
         val completionSound = booleanPreferencesKey("completion_sound")
         val dailyDigest = booleanPreferencesKey("daily_digest")
+        val dailyDigestHour = intPreferencesKey("daily_digest_hour")
+        val dailyDigestMinute = intPreferencesKey("daily_digest_minute")
+        val dailyDigestStrength = stringPreferencesKey("daily_digest_strength")
         val autoEscalate = booleanPreferencesKey("auto_escalate")
         val onboarded = booleanPreferencesKey("onboarded")
         val levelIntro = booleanPreferencesKey("level_intro")
@@ -77,6 +81,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.themeId] = next.themeId.name
             prefs[Keys.themeMode] = next.themeMode.name
             prefs[Keys.alarmVisualStyle] = next.alarmVisualStyle.name
+            prefs[Keys.selectedReminderStyleId] = next.selectedReminderStyleId ?: ""
             prefs[Keys.customSeed] = next.customSeedArgb
             prefs[Keys.customBg] = next.customBgArgb
             prefs[Keys.defaultStrength] = next.defaultStrength.name
@@ -88,6 +93,9 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.soundUri] = next.soundUri ?: ""
             prefs[Keys.completionSound] = next.completionSoundEnabled
             prefs[Keys.dailyDigest] = next.dailyDigestEnabled
+            prefs[Keys.dailyDigestHour] = next.dailyDigestHour.coerceIn(0, 23)
+            prefs[Keys.dailyDigestMinute] = next.dailyDigestMinute.coerceIn(0, 59)
+            prefs[Keys.dailyDigestStrength] = next.dailyDigestStrength.name
             prefs[Keys.autoEscalate] = next.autoEscalateDefault
             prefs[Keys.onboarded] = next.onboardingCompleted
             prefs[Keys.levelIntro] = next.levelIntroShown
@@ -112,6 +120,7 @@ class SettingsRepositoryImpl @Inject constructor(
             alarmVisualStyle = this[Keys.alarmVisualStyle]?.let {
                 runCatching { AlarmVisualStyle.valueOf(it) }.getOrNull()
             } ?: defaults.alarmVisualStyle,
+            selectedReminderStyleId = this[Keys.selectedReminderStyleId]?.takeIf { it.isNotBlank() },
             customSeedArgb = this[Keys.customSeed] ?: defaults.customSeedArgb,
             customBgArgb = this[Keys.customBg] ?: defaults.customBgArgb,
             defaultStrength = this[Keys.defaultStrength]?.let {
@@ -125,6 +134,11 @@ class SettingsRepositoryImpl @Inject constructor(
             soundUri = this[Keys.soundUri]?.takeIf { it.isNotBlank() },
             completionSoundEnabled = this[Keys.completionSound] ?: defaults.completionSoundEnabled,
             dailyDigestEnabled = this[Keys.dailyDigest] ?: defaults.dailyDigestEnabled,
+            dailyDigestHour = (this[Keys.dailyDigestHour] ?: defaults.dailyDigestHour).coerceIn(0, 23),
+            dailyDigestMinute = (this[Keys.dailyDigestMinute] ?: defaults.dailyDigestMinute).coerceIn(0, 59),
+            dailyDigestStrength = this[Keys.dailyDigestStrength]?.let {
+                runCatching { StrengthLevel.valueOf(it) }.getOrNull()
+            } ?: defaults.dailyDigestStrength,
             autoEscalateDefault = this[Keys.autoEscalate] ?: defaults.autoEscalateDefault,
             onboardingCompleted = this[Keys.onboarded] ?: defaults.onboardingCompleted,
             levelIntroShown = this[Keys.levelIntro] ?: defaults.levelIntroShown,

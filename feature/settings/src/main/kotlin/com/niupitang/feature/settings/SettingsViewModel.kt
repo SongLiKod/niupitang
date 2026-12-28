@@ -14,6 +14,8 @@ import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
 import com.niupitang.domain.usecase.DowngradeAllUseCase
 import com.niupitang.domain.usecase.RescheduleAllUseCase
+import com.niupitang.service.alarmcore.DailyDigestScheduler
+import com.niupitang.service.alarmcore.DailyDigestSnapshot
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -32,6 +34,7 @@ data class SettingsUiState(
     val appLinkVersion: Int = 0,
     val busy: Boolean = false,
     val crashReportCount: Int = 0,
+    val digestPreview: DailyDigestSnapshot? = null,
 )
 
 sealed interface SettingsEffect {
@@ -47,15 +50,22 @@ class SettingsViewModel @Inject constructor(
     private val crashReportRepository: CrashReportRepository,
     private val downgradeAll: DowngradeAllUseCase,
     private val rescheduleAll: RescheduleAllUseCase,
+    private val dailyDigestScheduler: DailyDigestScheduler,
 ) : ViewModel() {
 
     private val crashReportCount = MutableStateFlow(0)
+    private val digestPreview = MutableStateFlow<DailyDigestSnapshot?>(null)
 
     val state: StateFlow<SettingsUiState> = combine(
         settingsRepository.settings,
         crashReportCount,
-    ) { settings, crashCount ->
-        SettingsUiState(settings = settings, crashReportCount = crashCount)
+        digestPreview,
+    ) { settings, crashCount, preview ->
+        SettingsUiState(
+            settings = settings,
+            crashReportCount = crashCount,
+            digestPreview = preview,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SettingsUiState())
 
     init {
@@ -70,6 +80,53 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setTheme(themeId: ThemeId) = update { it.copy(themeId = themeId) }
+
+    fun setDailyDigestEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsRepository.update { it.copy(dailyDigestEnabled = enabled) }
+        runCatching { dailyDigestScheduler.scheduleNext() }
+        if (enabled) {
+            val settings = settingsRepository.current()
+            _effects.send(
+                SettingsEffect.Toast(
+                    "每日概览已开启：%02d:%02d".format(settings.dailyDigestHour, settings.dailyDigestMinute),
+                ),
+            )
+        } else {
+            _effects.send(SettingsEffect.Toast("已关闭每日概览"))
+        }
+    }
+
+    fun setDailyDigestTime(minuteOfDay: Int) = viewModelScope.launch {
+        val hour = (minuteOfDay / 60).coerceIn(0, 23)
+        val minute = (minuteOfDay % 60).coerceIn(0, 59)
+        settingsRepository.update {
+            it.copy(dailyDigestHour = hour, dailyDigestMinute = minute)
+        }
+        runCatching { dailyDigestScheduler.scheduleNext() }
+        _effects.send(
+            SettingsEffect.Toast(
+                "每日概览时间已设为 %02d:%02d".format(hour, minute),
+            ),
+        )
+    }
+
+    fun setDailyDigestStrength(level: StrengthLevel) = viewModelScope.launch {
+        settingsRepository.update { it.copy(dailyDigestStrength = level) }
+        _effects.send(SettingsEffect.Toast("每日概览提示级别：${level.label}"))
+    }
+
+    fun showDailyDigestNow() = viewModelScope.launch {
+        runCatching { dailyDigestScheduler.showNow() }
+            .onSuccess { snapshot ->
+                // App 在前台时系统会压低横幅/全屏提示，所以同时用应用内卡片立即可见。
+                digestPreview.value = snapshot
+            }
+            .onFailure { _effects.send(SettingsEffect.Toast("生成今日概览失败")) }
+    }
+
+    fun dismissDigestPreview() {
+        digestPreview.value = null
+    }
 
     fun setVoiceWakeEnabled(enabled: Boolean) = update { it.copy(voiceWakeEnabled = enabled) }
 

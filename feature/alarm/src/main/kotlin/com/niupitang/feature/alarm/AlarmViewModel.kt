@@ -8,9 +8,12 @@ import com.niupitang.domain.engine.StrengthPolicy
 import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.ReminderChannel
 import com.niupitang.domain.model.ReminderLogRepository
+import com.niupitang.domain.model.ReminderStyle
+import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
+import com.niupitang.domain.model.resolveTaskReminderStyle
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import com.niupitang.domain.usecase.GiveUpTodayUseCase
 import com.niupitang.domain.usecase.SkipTodayUseCase
@@ -37,6 +40,7 @@ data class AlarmUiState(
     val now: Instant = Instant.now(),
     val attempt: Int = 1,
     val presentation: Presentation? = null,
+    val reminderStyle: ReminderStyle? = null,
 )
 
 sealed interface AlarmEffect {
@@ -55,6 +59,7 @@ class AlarmViewModel @Inject constructor(
     private val skipToday: SkipTodayUseCase,
     private val giveUpToday: GiveUpTodayUseCase,
     private val appLauncher: AppLauncher,
+    private val reminderStyleRepository: ReminderStyleRepository,
 ) : ViewModel() {
 
     private val taskId: Long = savedStateHandle.get<Long>("taskId") ?: -1L
@@ -67,17 +72,21 @@ class AlarmViewModel @Inject constructor(
         }
     }
 
+    private val taskFlow = taskRepository.observeAll().map { list -> list.firstOrNull { it.id == taskId } }
+
     val state: StateFlow<AlarmUiState> = combine(
-        taskRepository.observeAll().map { list -> list.firstOrNull { it.id == taskId } },
+        taskFlow,
         settingsRepository.settings,
         ticker,
-    ) { task, settings, now ->
+        reminderStyleRepository.observeAll(),
+    ) { task, settings, now, reminderStyles ->
         AlarmUiState(
             task = task,
             settings = settings,
             now = now,
             attempt = attempt,
             presentation = task?.let { StrengthPolicy.presentation(it, attempt) },
+            reminderStyle = resolveTaskReminderStyle(task, reminderStyles, settings, attempt),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AlarmUiState(attempt = attempt))
 

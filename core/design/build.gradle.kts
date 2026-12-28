@@ -10,6 +10,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":domain:model"))
+    implementation(project(":domain:engine"))
     implementation(libs.androidx.core.ktx)
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.junit)

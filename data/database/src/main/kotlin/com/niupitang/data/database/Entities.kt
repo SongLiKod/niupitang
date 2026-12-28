@@ -19,6 +19,10 @@ data class TaskEntity(
     @ColumnInfo(name = "auto_escalate") val autoEscalate: Boolean = true,
     @ColumnInfo(name = "nag_limit_daily") val nagLimitDaily: Int = 20,
     @ColumnInfo(name = "force_loud") val forceLoud: Boolean = false,
+    @ColumnInfo(name = "muted") val muted: Boolean = false,
+    @ColumnInfo(name = "fullscreen_style_mode") val fullscreenStyleMode: String = "DEFAULT",
+    @ColumnInfo(name = "fullscreen_style_id") val fullscreenStyleId: String? = null,
+    @ColumnInfo(name = "fullscreen_random_category") val fullscreenRandomCategory: String? = null,
     @ColumnInfo(name = "state") val state: String = "SCHEDULED",
     @ColumnInfo(name = "trigger_hour") val triggerHour: Int,
     @ColumnInfo(name = "trigger_minute") val triggerMinute: Int,
@@ -39,6 +43,8 @@ data class TaskEntity(
     @ColumnInfo(name = "app_deeplink") val appDeeplink: String? = null,
     @ColumnInfo(name = "app_label") val appLabel: String? = null,
     @ColumnInfo(name = "location_preset_id") val locationPresetId: Long? = null,
+    @ColumnInfo(name = "skip_from_date") val skipFromDate: String? = null,
+    @ColumnInfo(name = "skip_until_date") val skipUntilDate: String? = null,
     @ColumnInfo(name = "next_fire_at") val nextFireAt: Long? = null,
     @ColumnInfo(name = "last_fire_at") val lastFireAt: Long? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -103,6 +109,72 @@ data class GeoReminderEntity(
     @ColumnInfo(name = "radius_meters") val radiusMeters: Int = 200,
     @ColumnInfo(name = "enabled") val enabled: Boolean = true,
     @ColumnInfo(name = "last_triggered_at") val lastTriggeredAt: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+
+@Entity(tableName = "mute_window")
+data class MuteWindowEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "start_at") val startAt: Long,
+    @ColumnInfo(name = "end_at") val endAt: Long,
+    @ColumnInfo(name = "label") val label: String? = null,
+    @ColumnInfo(name = "source") val source: String = "CUSTOM",
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(tableName = "leave_plan")
+data class LeavePlanEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "id") val id: Long = 0,
+    @ColumnInfo(name = "start_date") val startDate: String,
+    @ColumnInfo(name = "end_date") val endDate: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "leave_task",
+    primaryKeys = ["leave_id", "task_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = LeavePlanEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["leave_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = TaskEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["task_id"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["task_id"], name = "idx_leave_task_task")],
+)
+data class LeaveTaskEntity(
+    @ColumnInfo(name = "leave_id") val leaveId: Long,
+    @ColumnInfo(name = "task_id") val taskId: Long,
+)
+
+@Entity(tableName = "reminder_style")
+data class ReminderStyleEntity(
+    @PrimaryKey @ColumnInfo(name = "id") val id: String,
+    @ColumnInfo(name = "name") val name: String,
+    @ColumnInfo(name = "description") val description: String = "",
+    @ColumnInfo(name = "category") val category: String,
+    @ColumnInfo(name = "background_type") val backgroundType: String,
+    @ColumnInfo(name = "built_in_style") val builtInStyle: String? = null,
+    @ColumnInfo(name = "media_path") val mediaPath: String? = null,
+    @ColumnInfo(name = "image_paths") val imagePaths: String = "",
+    @ColumnInfo(name = "web_url") val webUrl: String? = null,
+    @ColumnInfo(name = "source_url") val sourceUrl: String? = null,
+    @ColumnInfo(name = "scale_mode") val scaleMode: String = "COVER",
+    @ColumnInfo(name = "muted") val muted: Boolean = true,
+    @ColumnInfo(name = "loop") val loop: Boolean = true,
+    @ColumnInfo(name = "overlay_alpha") val overlayAlpha: Float = 0.42f,
+    @ColumnInfo(name = "blur_radius_dp") val blurRadiusDp: Float = 0f,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )

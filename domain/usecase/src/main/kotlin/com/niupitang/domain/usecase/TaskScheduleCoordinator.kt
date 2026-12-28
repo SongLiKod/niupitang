@@ -4,11 +4,13 @@ import com.niupitang.domain.engine.HolidayCalendar
 import com.niupitang.domain.engine.RuleEngine
 import com.niupitang.domain.engine.WeekendOnlyHolidayCalendar
 import com.niupitang.domain.model.HolidayRepository
+import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
@@ -17,6 +19,7 @@ class TaskScheduleCoordinator @Inject constructor(
     private val taskRepository: TaskRepository,
     private val scheduler: ReminderScheduler,
     private val holidayRepository: HolidayRepository,
+    private val leaveRepository: LeaveRepository,
     private val clock: Clock,
 ) {
     suspend fun calendar(): HolidayCalendar = runCatching {
@@ -26,7 +29,14 @@ class TaskScheduleCoordinator @Inject constructor(
     suspend fun computeNext(task: Task, after: Instant = Instant.now(clock)): Instant? {
         val calendar = calendar()
         val zone: ZoneId = ZoneId.systemDefault()
-        return RuleEngine.next(task, after, zone, calendar)
+        val leaveRanges = if (task.id > 0L) leaveRepository.rangesForTask(task.id) else emptyList()
+        return RuleEngine.next(task, after, zone, calendar, leaveRanges)
+    }
+
+    suspend fun isOnLeave(task: Task, date: LocalDate): Boolean {
+        if (task.isOnLeave(date)) return true
+        if (task.id <= 0L) return false
+        return leaveRepository.rangesForTask(task.id).any { it.contains(date) }
     }
 
     suspend fun persistAndSchedule(task: Task): Task {

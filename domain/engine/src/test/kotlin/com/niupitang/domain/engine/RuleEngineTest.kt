@@ -202,4 +202,57 @@ class RuleEngineTest {
         )
         assertEquals("2026-10-01 09:00", local(next!!))
     }
+
+    @Test
+    fun `leave range skips matching days and resumes after end date`() {
+        val leaveTask = task().copy(
+            skipFromDate = LocalDate.of(2026, 3, 2),
+            skipUntilDate = LocalDate.of(2026, 3, 4),
+        )
+        val next = RuleEngine.next(leaveTask, at("2026-03-02", "08:30"), zone, calendar)
+        assertEquals("2026-03-05 09:00", local(next!!))
+    }
+
+    @Test
+    fun `future leave keeps earlier trigger today`() {
+        val leaveTask = task().copy(
+            skipFromDate = LocalDate.of(2026, 3, 3),
+            skipUntilDate = LocalDate.of(2026, 3, 4),
+        )
+        val next = RuleEngine.next(leaveTask, at("2026-03-02", "08:30"), zone, calendar)
+        assertEquals("2026-03-02 09:00", local(next!!))
+    }
+
+    @Test
+    fun `leave outside next occurrence does not affect schedule`() {
+        val leaveTask = task().copy(
+            skipFromDate = LocalDate.of(2026, 4, 1),
+            skipUntilDate = LocalDate.of(2026, 4, 3),
+        )
+        val next = RuleEngine.next(leaveTask, at("2026-03-02", "08:30"), zone, calendar)
+        assertEquals("2026-03-02 09:00", local(next!!))
+    }
+
+    @Test
+    fun `long leave beyond normal lookahead still finds next trigger`() {
+        val leaveTask = task().copy(
+            skipFromDate = LocalDate.of(2026, 3, 2),
+            skipUntilDate = LocalDate.of(2027, 4, 1),
+        )
+        val next = RuleEngine.next(leaveTask, at("2026-03-02", "08:30"), zone, calendar)
+        assertEquals("2027-04-02 09:00", local(next!!))
+    }
+
+    @Test
+    fun `leaveRanges from leave module skip associated task dates`() {
+        val leaveRange = LocalDate.of(2026, 3, 2)..LocalDate.of(2026, 3, 4)
+        val next = RuleEngine.next(
+            task(),
+            at("2026-03-02", "08:30"),
+            zone,
+            calendar,
+            leaveRanges = listOf(leaveRange),
+        )
+        assertEquals("2026-03-05 09:00", local(next!!))
+    }
 }
