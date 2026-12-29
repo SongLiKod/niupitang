@@ -105,6 +105,7 @@ import com.niupitang.core.design.theme.ThemeDeriver
 import com.niupitang.core.design.theme.contrastRatio
 import com.niupitang.core.design.theme.parseArgbOrNull
 import com.niupitang.core.design.theme.toArgbLong
+import com.niupitang.domain.model.HOLD_COMPLETE_OPTIONS_MILLIS
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
@@ -349,6 +350,15 @@ fun SettingsScreen(
                             listOf(1, 3, 5, 10, 15, 30).forEach { minutes ->
                                 SugarChip("$minutes 分", settings.defaultRepeatIntervalMinutes == minutes) {
                                     viewModel.update { it.copy(defaultRepeatIntervalMinutes = minutes) }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("长按完成时长", color = colors.ink2, fontSize = 12.sp)
+                        SugarChipFlow {
+                            HOLD_COMPLETE_OPTIONS_MILLIS.forEach { millis ->
+                                SugarChip(TimeText.holdDuration(millis), settings.holdToCompleteMillis == millis) {
+                                    viewModel.update { it.copy(holdToCompleteMillis = millis) }
                                 }
                             }
                         }

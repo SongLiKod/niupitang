@@ -56,6 +56,7 @@ import com.niupitang.core.design.component.StrengthBadge
 import com.niupitang.core.design.component.taskCardSharedBounds
 import com.niupitang.core.design.component.taskTitleSharedElement
 import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
 import com.niupitang.core.design.theme.LocalSugarColors
 import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
@@ -352,6 +353,7 @@ private fun DetailActions(
     onDelete: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
+    val holdText = TimeText.holdDuration(LocalHoldToCompleteMillis.current)
     val ackMode = StrengthPolicy.base(task.strengthLevel).ackMode
     val terminal = task.state == TaskState.DONE || task.state == TaskState.ARCHIVED
     SugarCard(Modifier.padding(horizontal = SugarSpacing.page)) {
@@ -397,7 +399,7 @@ private fun DetailActions(
                     )
                     Spacer(Modifier.width(16.dp))
                     Text(
-                        if (ackMode == AckMode.HOLD_THEN_CONFIRM) "糊住档：长按 600ms + 二次确认" else "拉丝档：长按 600ms 才算完成",
+                        if (ackMode == AckMode.HOLD_THEN_CONFIRM) "糊住档：长按 $holdText + 二次确认" else "拉丝档：长按 $holdText 才算完成",
                         color = colors.ink2,
                         fontSize = 12.sp,
                         modifier = Modifier.weight(1f),

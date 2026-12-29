@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.MascotSugar
+import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarPageBackground
 import com.niupitang.core.design.component.SugarTopBar
@@ -101,11 +103,12 @@ fun LevelInfoScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun LevelCard(level: StrengthLevel) {
     val colors = LocalSugarColors.current
+    val holdText = TimeText.holdDuration(LocalHoldToCompleteMillis.current)
     val rows = when (level) {
         StrengthLevel.L1 -> listOf("呈现" to "静音通知，顶部留痕", "声音" to "无", "完成" to "点一下", "撤除" to "可划掉")
         StrengthLevel.L2 -> listOf("呈现" to "常驻通知 + 每 5 分钟复现", "声音" to "震动", "完成" to "点一下", "撤除" to "不可划掉")
-        StrengthLevel.L3 -> listOf("呈现" to "全屏页 + 拉起目标 App", "声音" to "闹钟音渐强", "完成" to "长按 600ms", "撤除" to "不可划掉")
-        StrengthLevel.L4 -> listOf("呈现" to "不可撤销全屏 + 每次解锁复现", "声音" to "穿透勿扰（需授权）", "完成" to "长按 + 二次确认", "撤除" to "不可划掉")
+        StrengthLevel.L3 -> listOf("呈现" to "全屏页 + 拉起目标 App", "声音" to "闹钟音渐强", "完成" to "长按 $holdText", "撤除" to "不可划掉")
+        StrengthLevel.L4 -> listOf("呈现" to "不可撤销全屏 + 每次解锁复现", "声音" to "穿透勿扰（需授权）", "完成" to "长按 $holdText + 二次确认", "撤除" to "不可划掉")
     }
     SugarCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {

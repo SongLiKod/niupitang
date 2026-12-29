@@ -51,4 +51,9 @@ object TimeText {
 
     fun minutesOfDayLabel(minutes: Int): String =
         "%02d:%02d".format(minutes / 60, minutes % 60)
+
+    /** 统一的长按完成时长文案，例如 600 → "0.6 秒"，1000 → "1 秒"。 */
+    fun holdDuration(millis: Int): String =
+        if (millis % 1000 == 0) "${millis / 1000} 秒"
+        else "%.1f 秒".format(Locale.US, millis / 1000f)
 }

@@ -36,6 +36,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.niupitang.core.common.AlarmDisplayState
 import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.alarm.ALARM_CELEBRATION_HOLD_MILLIS
 import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.theme.SugarTheme
 import com.niupitang.domain.engine.AckMode
@@ -161,6 +162,7 @@ class AlarmOverlayController @Inject constructor(
                     themeMode = settings.themeMode,
                     customSeedArgb = settings.customSeedArgb,
                     customBgArgb = settings.customBgArgb,
+                    holdToCompleteMillis = settings.holdToCompleteMillis,
                 ) {
                     val presentation = StrengthPolicy.presentation(currentTask, attempt)
                     val ackMode = presentation.ackMode
@@ -182,7 +184,7 @@ class AlarmOverlayController @Inject constructor(
                         if (!celebrating) {
                             celebrating = true
                             coroutineScope.launch {
-                                delay(980)
+                                delay(ALARM_CELEBRATION_HOLD_MILLIS)
                                 finish(ReminderAction.COMPLETE, currentTask.id)
                             }
                         }

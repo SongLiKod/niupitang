@@ -16,6 +16,9 @@ import com.niupitang.core.design.theme.SugarColors
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** 完成后停留时长（毫秒）：比绽放动画（760ms）略长，避免页面立刻关闭把动画截断。 */
+const val ALARM_CELEBRATION_HOLD_MILLIS = 980L
+
 /**
  * 完成后的绽放层：独立画在所有全屏样式之上（包括自定义图片/视频/网页背景）。
  * 之前它画在 AlarmVisualScene 里，自定义背景会完全盖住它；抽成覆盖层后每种样式都能看到。

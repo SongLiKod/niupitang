@@ -42,7 +42,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.YearMonth
+import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.SugarCard
+import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
 import com.niupitang.core.design.component.SugarChip
 import com.niupitang.core.design.component.SugarChipFlow
 import com.niupitang.core.design.component.SugarIconButton
@@ -310,11 +312,12 @@ fun StrengthSection(
 @Composable
 private fun LevelOption(level: StrengthLevel, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalSugarColors.current
+    val holdText = TimeText.holdDuration(LocalHoldToCompleteMillis.current)
     val desc = when (level) {
         StrengthLevel.L1 -> "静音通知，可划掉，点一下完成"
         StrengthLevel.L2 -> "常驻通知，每 5 分钟复现，震动"
-        StrengthLevel.L3 -> "全屏页 + 拉起目标应用，长按 600ms"
-        StrengthLevel.L4 -> "不可撤销全屏 + 穿透勿扰，长按再确认"
+        StrengthLevel.L3 -> "全屏页 + 拉起目标应用，长按 $holdText"
+        StrengthLevel.L4 -> "不可撤销全屏 + 穿透勿扰，长按 $holdText 再确认"
     }
     Row(
         Modifier

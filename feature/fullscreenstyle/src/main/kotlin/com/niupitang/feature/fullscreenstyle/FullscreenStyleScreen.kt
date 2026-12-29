@@ -51,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.design.alarm.ALARM_CELEBRATION_HOLD_MILLIS
 import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.alarm.AlarmVisualScene
 import com.niupitang.core.design.alarm.ReminderBackgroundHost
@@ -475,7 +476,7 @@ internal fun StyleFullscreenPreviewDialog(
     )
     LaunchedEffect(celebrating) {
         if (celebrating) {
-            delay(980)
+            delay(ALARM_CELEBRATION_HOLD_MILLIS)
             celebrating = false
         }
     }
