@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,12 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.YearMonth
+import com.niupitang.core.common.CoordinateText
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
@@ -579,16 +582,73 @@ fun LaunchSection(
                 SugarChip("不绑定", task.locationPresetId == null) {
                     update { it.copy(locationPresetId = null) }
                 }
+            }
+            Spacer(Modifier.height(6.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 presets.take(4).forEach { preset ->
-                    SugarChip(preset.name, task.locationPresetId == preset.id) {
-                        update { it.copy(locationPresetId = preset.id) }
-                    }
+                    PresetBindingOption(
+                        preset = preset,
+                        selected = task.locationPresetId == preset.id,
+                        onClick = { update { it.copy(locationPresetId = preset.id) } },
+                    )
                 }
             }
         }
         if (installedApps.isEmpty()) {
             Text("没有读取到应用列表，可手动填写深链。", color = colors.ink2, fontSize = 11.sp)
         }
+    }
+}
+
+@Composable
+private fun PresetBindingOption(
+    preset: LocationPreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalSugarColors.current
+    val shape = RoundedCornerShape(14.dp)
+    val detail = preset.address?.takeIf { it.isNotBlank() }
+        ?: CoordinateText.pair(preset.lat, preset.lng)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) colors.caramel.copy(alpha = 0.12f) else colors.surface2.copy(alpha = 0.55f))
+            .border(1.dp, if (selected) colors.caramel else colors.line, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                preset.name,
+                color = if (selected) colors.caramel else colors.ink,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "已绑定",
+                    color = colors.surface,
+                    fontSize = 9.sp,
+                    modifier = Modifier
+                        .background(colors.caramel, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Text(
+            detail,
+            color = colors.ink2,
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

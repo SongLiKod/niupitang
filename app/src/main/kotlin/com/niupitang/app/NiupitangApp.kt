@@ -201,6 +201,7 @@ fun NiupitangApp(
                             },
                             onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) },
                             onOpenMute = { navController.navigate(Routes.MUTE) },
+                            onOpenLab = { navController.navigate(Routes.LAB) },
                         )
                     }
                 }

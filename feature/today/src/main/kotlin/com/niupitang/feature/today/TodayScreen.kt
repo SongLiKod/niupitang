@@ -107,6 +107,7 @@ fun TodayScreen(
     onOpenLog: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenMute: () -> Unit,
+    onOpenLab: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = hiltViewModel(),
 ) {
@@ -144,6 +145,13 @@ fun TodayScreen(
                     scrollOffset = listState.firstVisibleItemScrollOffset,
                     subtitle = "黏上了，就甩不掉",
                     actions = {
+                        SugarIconButton(
+                            icon = SugarIcons.Location,
+                            contentDescription = "模拟定位",
+                            onClick = onOpenLab,
+                            tint = colors().caramel,
+                        )
+                        Spacer(Modifier.width(2.dp))
                         SugarIconButton(
                             icon = SugarIcons.Mute,
                             contentDescription = "临时静音",
