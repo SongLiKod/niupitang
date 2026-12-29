@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.LocationPreset
+import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderLog
@@ -41,6 +43,7 @@ data class TaskDetailUiState(
     val loading: Boolean = true,
     val leaveRange: ClosedRange<LocalDate>? = null,
     val activeMute: MuteWindow? = null,
+    val locationPreset: LocationPreset? = null,
 )
 
 sealed interface TaskDetailEffect {
@@ -56,6 +59,7 @@ class TaskDetailViewModel @Inject constructor(
     logRepository: ReminderLogRepository,
     leaveRepository: LeaveRepository,
     muteWindowRepository: MuteWindowRepository,
+    locationPresetRepository: LocationPresetRepository,
     private val completeTask: CompleteTaskUseCase,
     private val snoozeTask: SnoozeTaskUseCase,
     private val skipToday: SkipTodayUseCase,
@@ -72,18 +76,23 @@ class TaskDetailViewModel @Inject constructor(
         logRepository.observeForTask(taskId),
         leaveRepository.observeAll(),
         ticker,
-        muteWindowRepository.observeAll(),
-    ) { tasks, logs, leaves, now, mutes ->
+        combine(muteWindowRepository.observeAll(), locationPresetRepository.observeAll()) { mutes, presets ->
+            mutes to presets
+        },
+    ) { tasks, logs, leaves, now, mutesAndPresets ->
+        val (mutes, presets) = mutesAndPresets
+        val task = tasks.firstOrNull { it.id == taskId }
         val today = now.atZone(ZoneId.systemDefault()).toLocalDate()
         val plans = leaves.filter { taskId in it.taskIds && !it.endDate.isBefore(today) }
         val chosen = plans.firstOrNull { it.contains(today) } ?: plans.minByOrNull { it.startDate }
         TaskDetailUiState(
-            task = tasks.firstOrNull { it.id == taskId },
+            task = task,
             logs = logs,
             now = now,
             loading = false,
             leaveRange = chosen?.let { it.startDate..it.endDate },
             activeMute = mutes.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
+            locationPreset = task?.locationPresetId?.let { id -> presets.firstOrNull { it.id == id } },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TaskDetailUiState())
 

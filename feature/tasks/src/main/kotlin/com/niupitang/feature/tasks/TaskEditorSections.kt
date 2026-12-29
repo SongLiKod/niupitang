@@ -44,7 +44,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.LocalDate
 import java.time.YearMonth
-import com.niupitang.core.common.CoordinateText
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
@@ -63,6 +62,7 @@ import com.niupitang.domain.model.RuleType
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.locationDetailText
 import com.niupitang.domain.usecase.WEEKDAYS_EVERY_DAY_MASK
 import com.niupitang.domain.usecase.WEEKDAYS_WORKDAYS_MASK
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
@@ -608,8 +608,7 @@ private fun PresetBindingOption(
 ) {
     val colors = LocalSugarColors.current
     val shape = RoundedCornerShape(14.dp)
-    val detail = preset.address?.takeIf { it.isNotBlank() }
-        ?: CoordinateText.pair(preset.lat, preset.lng)
+    val detail = preset.locationDetailText()
     Column(
         Modifier
             .fillMaxWidth()

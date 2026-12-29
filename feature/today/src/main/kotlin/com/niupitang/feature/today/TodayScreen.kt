@@ -93,6 +93,7 @@ import com.niupitang.domain.model.CalendarEvent
 import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.locationLabel
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.time.LocalDate
@@ -250,12 +251,16 @@ fun TodayScreen(
                     val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
                         taskSoundLabel(context, task, state.globalSoundUri)
                     }
+                    val locationLabel = remember(task.locationPresetId, state.locationPresets) {
+                        task.locationPresetId?.let { state.locationPresets[it]?.locationLabel() }
+                    }
                     if (aurora) {
                         AuroraPendingCard(
                             task = task,
                             now = state.now,
                             appLabel = appLabel,
                             soundLabel = soundLabel,
+                            locationLabel = locationLabel,
                             leaveRange = state.leaveRanges[task.id],
                             muteWindow = state.activeMute,
                             onComplete = { viewModel.complete(task) },
@@ -268,6 +273,7 @@ fun TodayScreen(
                             now = state.now,
                             appLabel = appLabel,
                             soundLabel = soundLabel,
+                            locationLabel = locationLabel,
                             leaveRange = state.leaveRanges[task.id],
                             muteWindow = state.activeMute,
                             onComplete = { viewModel.complete(task) },
@@ -339,12 +345,16 @@ fun TodayScreen(
                     val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
                         taskSoundLabel(context, task, state.globalSoundUri)
                     }
+                    val locationLabel = remember(task.locationPresetId, state.locationPresets) {
+                        task.locationPresetId?.let { state.locationPresets[it]?.locationLabel() }
+                    }
                     SugarTaskCard(
                         task = task,
                         now = state.now,
                         onClick = { onOpenTask(task.id) },
                         appLabel = appLabel,
                         soundLabel = soundLabel,
+                        locationLabel = locationLabel,
                         leaveRange = state.leaveRanges[task.id],
                         muteWindow = state.activeMute,
                         modifier = Modifier.padding(horizontal = SugarSpacing.page),
@@ -707,6 +717,7 @@ private fun PendingCard(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    locationLabel: String?,
     leaveRange: ClosedRange<LocalDate>?,
     muteWindow: com.niupitang.domain.model.MuteWindow?,
     onComplete: () -> Unit,
@@ -791,6 +802,17 @@ private fun PendingCard(
                         color = colors.ink2,
                         fontSize = 11.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                locationLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "模拟位置：$it",
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1009,6 +1031,7 @@ private fun AuroraPendingCard(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    locationLabel: String?,
     leaveRange: ClosedRange<LocalDate>?,
     muteWindow: MuteWindow?,
     onComplete: () -> Unit,
@@ -1104,6 +1127,17 @@ private fun AuroraPendingCard(
                         color = AuroraColors.InkDim,
                         fontSize = 11.sp,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                locationLabel?.let {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "模拟位置：$it",
+                        color = AuroraColors.InkDim,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

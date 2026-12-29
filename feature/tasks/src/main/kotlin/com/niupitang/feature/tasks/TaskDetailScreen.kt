@@ -67,6 +67,7 @@ import com.niupitang.domain.model.ReminderAction
 import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.model.locationLabel
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -178,6 +179,9 @@ fun TaskDetailScreen(
                         Text(styleSummary, color = colors.ink2, fontSize = 13.sp)
                         if (task.appLabel != null) {
                             Text("目标应用：${task.appLabel}（打开应用并尝试进入相关页面）", color = colors.ink2, fontSize = 13.sp)
+                        }
+                        state.locationPreset?.let { preset ->
+                            Text("模拟位置：${preset.locationLabel()}", color = colors.ink2, fontSize = 13.sp)
                         }
                     }
                 }

@@ -3,6 +3,8 @@ package com.niupitang.feature.tasks
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.LocationPreset
+import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
@@ -41,6 +43,7 @@ data class TasksUiState(
     val globalSoundUri: String? = null,
     val leaveRanges: Map<Long, ClosedRange<LocalDate>> = emptyMap(),
     val activeMute: MuteWindow? = null,
+    val locationPresets: Map<Long, LocationPreset> = emptyMap(),
 ) {
     fun visible(): List<Task> = when (filter) {
         TaskFilter.ALL -> active + done + paused
@@ -63,6 +66,7 @@ class TasksViewModel @Inject constructor(
     private val deleteTask: DeleteTaskUseCase,
     leaveRepository: LeaveRepository,
     muteWindowRepository: MuteWindowRepository,
+    locationPresetRepository: LocationPresetRepository,
 ) : ViewModel() {
 
     private val filter = MutableStateFlow(TaskFilter.ALL)
@@ -73,12 +77,17 @@ class TasksViewModel @Inject constructor(
         leaveRepository.observeAll(),
         filter,
         ticker,
-        combine(settingsRepository.settings, muteWindowRepository.observeAll()) { settings, mutes ->
-            settings to mutes
+        combine(
+            settingsRepository.settings,
+            muteWindowRepository.observeAll(),
+            locationPresetRepository.observeAll(),
+        ) { settings, mutes, presets ->
+            Triple(settings, mutes, presets)
         },
-    ) { tasks, leaves, selected, now, settingsAndMutes ->
-        val settings = settingsAndMutes.first
-        val muteWindows = settingsAndMutes.second
+    ) { tasks, leaves, selected, now, settingsMutesPresets ->
+        val settings = settingsMutesPresets.first
+        val muteWindows = settingsMutesPresets.second
+        val locationPresets = settingsMutesPresets.third
         val active = tasks.filter { it.enabled && it.state != TaskState.DONE && it.state != TaskState.ARCHIVED }
         val done = tasks.filter { it.state == TaskState.DONE || it.state == TaskState.ARCHIVED }
         val paused = tasks.filter {
@@ -102,6 +111,7 @@ class TasksViewModel @Inject constructor(
             globalSoundUri = settings.soundUri,
             leaveRanges = leaveRanges,
             activeMute = muteWindows.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
+            locationPresets = locationPresets.associateBy { it.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TasksUiState())
 

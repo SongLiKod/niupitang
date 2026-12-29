@@ -3,11 +3,15 @@ package com.niupitang.feature.today
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.niupitang.domain.engine.StrengthPolicy
+import com.niupitang.domain.model.AppSettings
 import com.niupitang.domain.model.HolidayData
 import com.niupitang.domain.model.HolidayRepository
 import com.niupitang.domain.model.CalendarEvent
 import com.niupitang.domain.model.CalendarRepository
+import com.niupitang.domain.model.LeavePlan
 import com.niupitang.domain.model.LeaveRepository
+import com.niupitang.domain.model.LocationPreset
+import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.ReminderLog
@@ -58,6 +62,14 @@ data class TodayUiState(
     val globalSoundUri: String? = null,
     val activeMute: MuteWindow? = null,
     val leaveRanges: Map<Long, ClosedRange<LocalDate>> = emptyMap(),
+    val locationPresets: Map<Long, LocationPreset> = emptyMap(),
+)
+
+private data class TodaySettingsContext(
+    val settings: AppSettings,
+    val muteWindows: List<MuteWindow>,
+    val leaves: List<LeavePlan>,
+    val locationPresets: List<LocationPreset>,
 )
 
 /** 近 7 天准点率低于 95% 时的主动提示数据。 */
@@ -92,6 +104,7 @@ class TodayViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val muteWindowRepository: MuteWindowRepository,
     leaveRepository: LeaveRepository,
+    locationPresetRepository: LocationPresetRepository,
     private val calendarRepository: CalendarRepository,
     private val calendarReminder: CalendarReminderUseCase,
     private val completeTask: CompleteTaskUseCase,
@@ -120,13 +133,14 @@ class TodayViewModel @Inject constructor(
             settingsRepository.settings,
             muteWindowRepository.observeAll(),
             leaveRepository.observeAll(),
-        ) { settings, windows, leaves ->
-            Triple(settings, windows, leaves)
+            locationPresetRepository.observeAll(),
+        ) { settings, windows, leaves, presets ->
+            TodaySettingsContext(settings, windows, leaves, presets)
         },
-    ) { tasks, logs, now, holidays, settingsMutesAndLeaves ->
-        val settings = settingsMutesAndLeaves.first
-        val muteWindows = settingsMutesAndLeaves.second
-        val leaves = settingsMutesAndLeaves.third
+    ) { tasks, logs, now, holidays, settingsContext ->
+        val settings = settingsContext.settings
+        val muteWindows = settingsContext.muteWindows
+        val leaves = settingsContext.leaves
         val zone = ZoneId.systemDefault()
         val today = now.atZone(zone).toLocalDate()
         val leaveRanges = leaves
@@ -199,6 +213,7 @@ class TodayViewModel @Inject constructor(
             globalSoundUri = settings.soundUri,
             activeMute = muteWindows.filter { it.isActiveAt(now) }.maxByOrNull { it.endAt },
             leaveRanges = leaveRanges,
+            locationPresets = settingsContext.locationPresets.associateBy { it.id },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TodayUiState())
 

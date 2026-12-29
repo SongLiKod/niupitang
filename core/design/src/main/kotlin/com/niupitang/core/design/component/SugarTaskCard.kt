@@ -42,6 +42,7 @@ fun SugarTaskCard(
     modifier: Modifier = Modifier,
     appLabel: String? = null,
     soundLabel: String? = null,
+    locationLabel: String? = null,
     leaveRange: ClosedRange<LocalDate>? = null,
     muteWindow: MuteWindow? = null,
     trailing: @Composable (() -> Unit)? = null,
@@ -187,6 +188,17 @@ fun SugarTaskCard(
                             color = colors.ink2,
                             fontSize = 11.sp,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (locationLabel != null) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "模拟位置：$locationLabel",
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

@@ -62,6 +62,7 @@ import com.niupitang.core.design.theme.SugarSpacing
 import com.niupitang.core.design.theme.SugarText
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.locationLabel
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -165,11 +166,15 @@ fun TasksScreen(
                         val soundLabel = remember(task.id, task.soundUri, state.globalSoundUri) {
                             taskSoundLabel(context, task, state.globalSoundUri)
                         }
+                        val locationLabel = remember(task.locationPresetId, state.locationPresets) {
+                            task.locationPresetId?.let { state.locationPresets[it]?.locationLabel() }
+                        }
                         SwipeableTaskRow(
                             task = task,
                             now = state.now,
                             appLabel = appLabel,
                             soundLabel = soundLabel,
+                            locationLabel = locationLabel,
                             leaveRange = state.leaveRanges[task.id],
                             activeMute = state.activeMute,
                             onClick = { onOpenTask(task.id) },
@@ -306,6 +311,7 @@ private fun SwipeableTaskRow(
     now: java.time.Instant,
     appLabel: String?,
     soundLabel: String?,
+    locationLabel: String?,
     leaveRange: ClosedRange<java.time.LocalDate>?,
     activeMute: com.niupitang.domain.model.MuteWindow?,
     onClick: () -> Unit,
@@ -361,6 +367,7 @@ private fun SwipeableTaskRow(
                 onClick = onClick,
                 appLabel = appLabel,
                 soundLabel = soundLabel,
+                locationLabel = locationLabel,
                 leaveRange = leaveRange,
                 muteWindow = activeMute,
                 trailing = {
