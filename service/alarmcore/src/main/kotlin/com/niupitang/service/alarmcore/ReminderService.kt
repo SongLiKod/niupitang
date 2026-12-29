@@ -24,6 +24,7 @@ import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
+import com.niupitang.domain.model.TaskMockLocationHook
 import com.niupitang.domain.model.TaskState
 import com.niupitang.domain.usecase.LogIgnoredUseCase
 import com.niupitang.service.launcher.LaunchCoordinator
@@ -55,6 +56,7 @@ class ReminderService : Service() {
     @Inject lateinit var logger: AppLogger
     @Inject lateinit var commandBus: ReminderCommandBus
     @Inject lateinit var unlockCoordinator: UnlockReminderCoordinator
+    @Inject lateinit var mockLocationHook: TaskMockLocationHook
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val jobs = ConcurrentHashMap<Long, Job>()
@@ -174,6 +176,8 @@ class ReminderService : Service() {
         taskRepository.update(awaiting)
         activeTasks[taskId] = awaiting
         activeAttempts[taskId] = initialAttempt
+        runCatching { mockLocationHook.startForTask(awaiting) }
+            .onFailure { logger.w(TAG, "start task mock location failed", it) }
         updateGroupSummary()
         val plan = StrengthPolicy.presentation(awaiting, initialAttempt)
         val gate = nagGate.decide(awaiting, plan)

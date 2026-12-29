@@ -7,6 +7,7 @@ import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskMockLocationHook
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import com.niupitang.domain.model.ReminderScheduler
@@ -22,6 +23,7 @@ class CompleteTaskUseCase @Inject constructor(
     private val scheduler: ReminderScheduler,
     private val completionAnnouncer: TaskCompletionAnnouncer,
     private val muteWindowRepository: MuteWindowRepository,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long, channel: ReminderChannel = ReminderChannel.NOTIFICATION) {
@@ -30,6 +32,7 @@ class CompleteTaskUseCase @Inject constructor(
         scheduler.stopNagging(task.id)
         scheduler.cancel(task)
         scheduler.cancelPreAlert(task)
+        mockLocationHook.stopForTask(task.id)
         logRepository.add(
             ReminderLog(
                 taskId = task.id,

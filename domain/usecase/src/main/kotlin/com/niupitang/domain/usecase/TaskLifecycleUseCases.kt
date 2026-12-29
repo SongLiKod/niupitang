@@ -7,6 +7,7 @@ import com.niupitang.domain.model.ReminderLog
 import com.niupitang.domain.model.ReminderLogRepository
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskMockLocationHook
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import java.time.Clock
@@ -19,6 +20,7 @@ class SnoozeTaskUseCase @Inject constructor(
     private val taskRepository: TaskRepository,
     private val logRepository: ReminderLogRepository,
     private val scheduler: ReminderScheduler,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long, minutes: Int? = null) {
@@ -27,6 +29,7 @@ class SnoozeTaskUseCase @Inject constructor(
         val snooze = minutes ?: task.snoozeMinutes
         scheduler.stopNagging(task.id)
         scheduler.cancel(task)
+        mockLocationHook.stopForTask(task.id)
         logRepository.add(
             ReminderLog(
                 taskId = task.id,
@@ -53,6 +56,7 @@ class SkipTodayUseCase @Inject constructor(
     private val logRepository: ReminderLogRepository,
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long) {
@@ -60,6 +64,7 @@ class SkipTodayUseCase @Inject constructor(
         val now = Instant.now(clock)
         scheduler.stopNagging(task.id)
         scheduler.cancel(task)
+        mockLocationHook.stopForTask(task.id)
         logRepository.add(
             ReminderLog(
                 taskId = task.id,
@@ -91,6 +96,7 @@ class GiveUpTodayUseCase @Inject constructor(
     private val logRepository: ReminderLogRepository,
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long) {
@@ -98,6 +104,7 @@ class GiveUpTodayUseCase @Inject constructor(
         val now = Instant.now(clock)
         scheduler.stopNagging(task.id)
         scheduler.cancel(task)
+        mockLocationHook.stopForTask(task.id)
         logRepository.add(
             ReminderLog(
                 taskId = task.id,
@@ -155,6 +162,7 @@ class ToggleTaskEnabledUseCase @Inject constructor(
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
     private val reopenTask: ReopenTaskUseCase,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(taskId: Long): ToggleTaskResult {
@@ -170,6 +178,7 @@ class ToggleTaskEnabledUseCase @Inject constructor(
             scheduler.stopNagging(task.id)
             scheduler.cancel(task)
             scheduler.cancelPreAlert(task)
+            mockLocationHook.stopForTask(task.id)
             taskRepository.update(task.copy(enabled = false, updatedAt = Instant.now(clock)))
             return ToggleTaskResult.PAUSED
         }
@@ -182,12 +191,14 @@ class ToggleTaskEnabledUseCase @Inject constructor(
 class DeleteTaskUseCase @Inject constructor(
     private val taskRepository: TaskRepository,
     private val scheduler: ReminderScheduler,
+    private val mockLocationHook: TaskMockLocationHook,
 ) {
     suspend operator fun invoke(taskId: Long) {
         val task = taskRepository.get(taskId) ?: return
         scheduler.stopNagging(task.id)
         scheduler.cancel(task)
         scheduler.cancelPreAlert(task)
+        mockLocationHook.stopForTask(task.id)
         taskRepository.delete(taskId)
     }
 }

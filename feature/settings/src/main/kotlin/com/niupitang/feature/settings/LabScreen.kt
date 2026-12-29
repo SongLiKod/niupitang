@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -260,7 +261,9 @@ fun LabScreen(
                                     lineHeight = 17.sp,
                                 )
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(2.dp))
+                            GisKitLink()
+                            Spacer(Modifier.height(2.dp))
                             SugarOutlineButton(
                                 text = if (locating) "正在获取当前位置…" else "获取真实当前位置",
                                 onClick = ::requestLocate,
@@ -491,6 +494,7 @@ fun LabScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             )
                         }
+                        GisKitLink()
                         if (coordInputInvalid) {
                             Text(
                                 "纬度范围 -90 ~ 90，经度范围 -180 ~ 180",
@@ -565,6 +569,25 @@ fun LabScreen(
                 TextButton(onClick = { showPresetDialog = false }) { Text("取消", color = colors.ink2) }
             },
         )
+    }
+}
+
+private const val GISKIT_URL = "https://giskit.online/"
+
+@Composable
+private fun GisKitLink(modifier: Modifier = Modifier) {
+    val colors = LocalSugarColors.current
+    val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    TextButton(
+        onClick = {
+            runCatching { uriHandler.openUri(GISKIT_URL) }
+                .onFailure { Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show() }
+        },
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier,
+    ) {
+        Text("打开 giskit.online 查经纬度", color = colors.caramel, fontSize = 12.sp)
     }
 }
 

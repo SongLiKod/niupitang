@@ -4,6 +4,7 @@ import com.niupitang.domain.model.LeavePlan
 import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.ReminderScheduler
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.TaskMockLocationHook
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
 import java.time.Clock
@@ -16,6 +17,7 @@ class SaveLeavePlanUseCase @Inject constructor(
     private val taskRepository: TaskRepository,
     private val coordinator: TaskScheduleCoordinator,
     private val scheduler: ReminderScheduler,
+    private val mockLocationHook: TaskMockLocationHook,
     private val clock: Clock,
 ) {
     suspend operator fun invoke(plan: LeavePlan): Long {
@@ -41,6 +43,7 @@ class SaveLeavePlanUseCase @Inject constructor(
             scheduler.stopNagging(task.id)
             scheduler.cancel(task)
             scheduler.cancelPreAlert(task)
+            mockLocationHook.stopForTask(task.id)
             val base = task.copy(
                 state = if (task.state == TaskState.AWAITING_ACK || task.state == TaskState.SNOOZED) {
                     TaskState.SCHEDULED
