@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.common.VoiceWakePhrase
@@ -40,6 +41,7 @@ class SettingsRepositoryImpl @Inject constructor(
         val themeMode = stringPreferencesKey("theme_mode")
         val alarmVisualStyle = stringPreferencesKey("alarm_visual_style")
         val selectedReminderStyleId = stringPreferencesKey("selected_reminder_style_id")
+        val disabledBuiltInStyles = stringSetPreferencesKey("disabled_builtin_styles")
         val customSeed = longPreferencesKey("custom_seed")
         val customBg = longPreferencesKey("custom_bg")
         val defaultStrength = stringPreferencesKey("default_strength")
@@ -85,6 +87,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.themeMode] = next.themeMode.name
             prefs[Keys.alarmVisualStyle] = next.alarmVisualStyle.name
             prefs[Keys.selectedReminderStyleId] = next.selectedReminderStyleId ?: ""
+            prefs[Keys.disabledBuiltInStyles] = next.disabledBuiltInStyleIds
             prefs[Keys.customSeed] = next.customSeedArgb
             prefs[Keys.customBg] = next.customBgArgb
             prefs[Keys.defaultStrength] = next.defaultStrength.name
@@ -128,6 +131,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 runCatching { AlarmVisualStyle.valueOf(it) }.getOrNull()
             } ?: defaults.alarmVisualStyle,
             selectedReminderStyleId = this[Keys.selectedReminderStyleId]?.takeIf { it.isNotBlank() },
+            disabledBuiltInStyleIds = this[Keys.disabledBuiltInStyles]?.toSet() ?: emptySet(),
             customSeedArgb = this[Keys.customSeed] ?: defaults.customSeedArgb,
             customBgArgb = this[Keys.customBg] ?: defaults.customBgArgb,
             defaultStrength = this[Keys.defaultStrength]?.let {

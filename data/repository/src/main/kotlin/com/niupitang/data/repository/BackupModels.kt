@@ -72,6 +72,7 @@ data class BackupSettings(
     val themeMode: String = ThemeMode.SYSTEM.name,
     val alarmVisualStyle: String = AlarmVisualStyle.STICKY_THREAD.name,
     val selectedReminderStyleId: String? = null,
+    val disabledBuiltInStyleIds: List<String> = emptyList(),
     val customSeedArgb: Long = 0xFFC87A33,
     val customBgArgb: Long = 0xFFF7F2E8,
     val defaultStrength: String = StrengthLevel.L2.name,
@@ -142,6 +143,7 @@ fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
     themeMode = themeMode.name,
     alarmVisualStyle = alarmVisualStyle.name,
     selectedReminderStyleId = selectedReminderStyleId,
+    disabledBuiltInStyleIds = disabledBuiltInStyleIds.sorted(),
     customSeedArgb = customSeedArgb,
     customBgArgb = customBgArgb,
     defaultStrength = defaultStrength.name,
@@ -180,6 +182,7 @@ fun BackupSettings.toAppSettings(): AppSettings {
         alarmVisualStyle = runCatching { AlarmVisualStyle.valueOf(alarmVisualStyle) }.getOrNull()
             ?: defaults.alarmVisualStyle,
         selectedReminderStyleId = selectedReminderStyleId,
+        disabledBuiltInStyleIds = disabledBuiltInStyleIds.toSet(),
         customSeedArgb = customSeedArgb,
         customBgArgb = customBgArgb,
         defaultStrength = runCatching { StrengthLevel.valueOf(defaultStrength) }.getOrNull()

@@ -13,7 +13,10 @@ import com.niupitang.domain.model.ReminderStyleCategory
 import com.niupitang.domain.model.ReminderStyleOrigin
 import com.niupitang.domain.model.ReminderStyleRepository
 import com.niupitang.domain.model.SettingsRepository
+import com.niupitang.domain.model.builtInReminderStyles
+import com.niupitang.domain.model.builtInStyleIds
 import com.niupitang.domain.model.catalogCategory
+import com.niupitang.domain.model.isEnabled
 import com.niupitang.domain.model.resolveSelectedReminderStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -148,6 +152,10 @@ class FullscreenStyleViewModel @Inject constructor(
     val effects: Flow<FullscreenStyleEffect> = _effects.receiveAsFlow()
 
     fun selectStyle(style: ReminderStyle) = viewModelScope.launch {
+        if (!style.isEnabled(settingsRepository.current())) {
+            sendToast("「${style.name}」已关闭，先开启再使用")
+            return@launch
+        }
         val builtIn = style.builtInStyle
         settingsRepository.update { settings ->
             if (style.isBuiltIn && builtIn != null) {
@@ -163,6 +171,58 @@ class FullscreenStyleViewModel @Inject constructor(
             }
         }
         sendToast("已切换为「${style.name}」")
+    }
+
+    fun toggleBuiltInStyle(style: ReminderStyle) = viewModelScope.launch {
+        if (!style.isBuiltIn) return@launch
+        val current = settingsRepository.current()
+        val enable = !style.isEnabled(current)
+        val disabled = if (enable) {
+            current.disabledBuiltInStyleIds - style.id
+        } else {
+            current.disabledBuiltInStyleIds + style.id
+        }
+        if (disabled.size >= builtInReminderStyles().size) {
+            sendToast("至少保留一个开启的内置样式")
+            return@launch
+        }
+        applyDisabledBuiltIns(current, disabled)
+        sendToast(if (enable) "已开启「${style.name}」" else "已关闭「${style.name}」")
+    }
+
+    fun toggleBuiltInCategory(category: ReminderStyleCategory) = viewModelScope.launch {
+        val ids = category.builtInStyleIds()
+        if (ids.isEmpty()) return@launch
+        val current = settingsRepository.current()
+        val allDisabled = ids.all { it in current.disabledBuiltInStyleIds }
+        val disabled = if (allDisabled) {
+            current.disabledBuiltInStyleIds - ids.toSet()
+        } else {
+            current.disabledBuiltInStyleIds + ids
+        }
+        if (disabled.size >= builtInReminderStyles().size) {
+            sendToast("至少保留一个开启的内置样式")
+            return@launch
+        }
+        applyDisabledBuiltIns(current, disabled)
+        sendToast(if (allDisabled) "已开启「${category.label}」全部样式" else "已关闭「${category.label}」全部样式")
+    }
+
+    private suspend fun applyDisabledBuiltIns(current: AppSettings, disabled: Set<String>) {
+        val styles = styleRepository.observeAll().first()
+        val before = resolveSelectedReminderStyle(styles, current)
+        val after = resolveSelectedReminderStyle(styles, current.copy(disabledBuiltInStyleIds = disabled))
+        val needsFallback = before.isBuiltIn && before.id in disabled
+        settingsRepository.update { settings ->
+            var next = settings.copy(disabledBuiltInStyleIds = disabled)
+            if (needsFallback) {
+                next = next.copy(
+                    selectedReminderStyleId = null,
+                    alarmVisualStyle = after.builtInStyle ?: next.alarmVisualStyle,
+                )
+            }
+            next
+        }
     }
 
     fun startNewDraft() {
@@ -540,11 +600,17 @@ class FullscreenStyleViewModel @Inject constructor(
         if (!style.deletable) return
         viewModelScope.launch {
             runCatching { styleRepository.delete(style.id) }.onSuccess {
+                val current = settingsRepository.current()
+                val enabledBuiltIns = builtInReminderStyles().filter { it.isEnabled(current) }
+                val fallbackBuiltIn = style.builtInStyle
+                    ?.takeIf { builtIn -> enabledBuiltIns.any { it.builtInStyle == builtIn } }
+                    ?: enabledBuiltIns.firstOrNull()?.builtInStyle
+                    ?: current.alarmVisualStyle
                 settingsRepository.update { settings ->
                     if (settings.selectedReminderStyleId == style.id) {
                         settings.copy(
                             selectedReminderStyleId = null,
-                            alarmVisualStyle = style.builtInStyle ?: settings.alarmVisualStyle,
+                            alarmVisualStyle = fallbackBuiltIn,
                         )
                     } else {
                         settings

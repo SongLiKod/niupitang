@@ -43,6 +43,7 @@ import com.niupitang.domain.model.ReminderStyle
 import com.niupitang.domain.model.ReminderStyleCategory
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskFullscreenStyleMode
+import com.niupitang.domain.model.isEnabled
 import com.niupitang.domain.model.resolveSelectedReminderStyle
 
 @Composable
@@ -54,10 +55,12 @@ fun FullscreenStyleSection(
 ) {
     val colors = LocalSugarColors.current
     var showPicker by remember { mutableStateOf(false) }
+    val enabledStyles = remember(styles, settings) { styles.filter { it.isEnabled(settings) } }
     val globalStyle = remember(styles, settings) { resolveSelectedReminderStyle(styles, settings) }
     val specificStyle = task.fullscreenStyleId?.let { id -> styles.firstOrNull { it.id == id } }
+    val specificAvailable = specificStyle?.takeIf { it.isEnabled(settings) }
     val categories = ReminderStyleCategory.entries.filter { category ->
-        styles.any { it.category == category } || task.fullscreenRandomCategory == category
+        enabledStyles.any { it.category == category } || task.fullscreenRandomCategory == category
     }
 
     EditorCard(number = 6, title = "全屏提醒样式") {
@@ -114,16 +117,20 @@ fun FullscreenStyleSection(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                specificStyle?.name ?: "还没有选择样式",
-                                color = if (specificStyle == null) colors.alert else colors.ink,
+                                when {
+                                    specificAvailable != null -> specificAvailable.name
+                                    specificStyle != null -> "${specificStyle.name}（已关闭）"
+                                    else -> "还没有选择样式"
+                                },
+                                color = if (specificAvailable == null) colors.alert else colors.ink,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                if (specificStyle != null) {
-                                    "${specificStyle.category.label} · ${if (specificStyle.isBuiltIn) "内置" else "自定义"}"
+                                if (specificAvailable != null) {
+                                    "${specificAvailable.category.label} · ${if (specificAvailable.isBuiltIn) "内置" else "自定义"}"
                                 } else {
                                     "点这里选择内置或自定义样式"
                                 },
@@ -139,10 +146,10 @@ fun FullscreenStyleSection(
                         )
                     }
                 }
-                if (!task.fullscreenStyleId.isNullOrBlank() && specificStyle == null) {
+                if (!task.fullscreenStyleId.isNullOrBlank() && specificAvailable == null) {
                     Spacer(Modifier.height(5.dp))
                     Text(
-                        "原来指定的样式已被删除，提醒时会自动回退到全局样式。",
+                        "原来指定的样式已被删除或关闭，提醒时会自动回退到全局样式。",
                         color = colors.alert,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
@@ -155,13 +162,13 @@ fun FullscreenStyleSection(
                 Spacer(Modifier.height(4.dp))
                 SugarChipFlow {
                     SugarChip(
-                        text = "全部样式 (${styles.size})",
+                        text = "全部样式 (${enabledStyles.size})",
                         selected = task.fullscreenRandomCategory == null,
                     ) {
                         update { it.copy(fullscreenRandomCategory = null) }
                     }
                     categories.forEach { category ->
-                        val count = styles.count { it.category == category }
+                        val count = enabledStyles.count { it.category == category }
                         SugarChip(
                             text = "${category.label} ($count)",
                             selected = task.fullscreenRandomCategory == category,
@@ -171,7 +178,7 @@ fun FullscreenStyleSection(
                     }
                 }
                 val selectedCategory = task.fullscreenRandomCategory
-                if (selectedCategory != null && styles.none { it.category == selectedCategory }) {
+                if (selectedCategory != null && enabledStyles.none { it.category == selectedCategory }) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "这个分类暂时没有样式，届时会从全部样式里随机。",
@@ -181,7 +188,7 @@ fun FullscreenStyleSection(
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "每次全屏提醒会按这个范围随机选一个；不选分类就在全部样式（含自定义）里随机。",
+                    "每次全屏提醒会按这个范围随机选一个；不选分类就在全部可用样式（含自定义）里随机。",
                     color = colors.ink2,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
@@ -192,7 +199,7 @@ fun FullscreenStyleSection(
 
     if (showPicker) {
         TaskStylePickerDialog(
-            styles = styles,
+            styles = enabledStyles,
             selectedId = task.fullscreenStyleId,
             onDismiss = { showPicker = false },
             onSelect = { style ->
