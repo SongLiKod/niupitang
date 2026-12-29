@@ -165,6 +165,20 @@ val AlarmVisualStyle.catalogDescription: String
         AlarmVisualStyle.SUGAR_MINIMAL_WORD -> "克制的科幻字幕：细线展开、字距呼吸、缓慢淡出"
     }
 
+/** 自定义样式始终可用；内置样式受设置里的关闭列表控制。 */
+fun ReminderStyle.isEnabled(settings: AppSettings): Boolean =
+    !isBuiltIn || id !in settings.disabledBuiltInStyleIds
+
+/** 某个分类下内置样式的枚举列表（自定义分类为空）。 */
+fun ReminderStyleCategory.builtInVisualStyles(): List<AlarmVisualStyle> =
+    AlarmVisualStyle.entries.filter { it.catalogCategory == this }
+
+val ReminderStyleCategory.hasBuiltInStyles: Boolean
+    get() = builtInVisualStyles().isNotEmpty()
+
+fun ReminderStyleCategory.builtInStyleIds(): List<String> =
+    builtInVisualStyles().map { it.builtInReminderStyleId() }
+
 fun builtInReminderStyles(): List<ReminderStyle> =
     AlarmVisualStyle.entries.map { style ->
         ReminderStyle(
@@ -182,11 +196,17 @@ fun builtInReminderStyles(): List<ReminderStyle> =
 fun resolveSelectedReminderStyle(styles: List<ReminderStyle>, settings: AppSettings): ReminderStyle {
     val selectedId = settings.selectedReminderStyleId
     if (!selectedId.isNullOrBlank()) {
-        styles.firstOrNull { it.id == selectedId }?.let { return it }
+        styles.firstOrNull { it.id == selectedId && it.isEnabled(settings) }?.let { return it }
     }
-    return styles.firstOrNull {
-        it.origin == ReminderStyleOrigin.BUILT_IN && it.builtInStyle == settings.alarmVisualStyle
-    } ?: builtInReminderStyles().first { it.builtInStyle == settings.alarmVisualStyle }
+    styles.firstOrNull {
+        it.origin == ReminderStyleOrigin.BUILT_IN &&
+            it.builtInStyle == settings.alarmVisualStyle &&
+            it.isEnabled(settings)
+    }?.let { return it }
+    styles.firstOrNull { it.isBuiltIn && it.isEnabled(settings) }?.let { return it }
+    styles.firstOrNull { it.isEnabled(settings) }?.let { return it }
+    // 所有内置样式都被关闭时兜底到原来的全局样式，保证提醒页始终有画面。
+    return builtInReminderStyles().first { it.builtInStyle == settings.alarmVisualStyle }
 }
 
 /**
@@ -205,16 +225,17 @@ fun resolveTaskReminderStyle(
     attempt: Int = 1,
 ): ReminderStyle {
     if (task == null) return resolveSelectedReminderStyle(styles, settings)
+    val enabledStyles = styles.filter { it.isEnabled(settings) }
     val global by lazy { resolveSelectedReminderStyle(styles, settings) }
     return when (task.fullscreenStyleMode) {
         TaskFullscreenStyleMode.DEFAULT -> global
         TaskFullscreenStyleMode.SPECIFIC ->
-            styles.firstOrNull { it.id == task.fullscreenStyleId } ?: global
+            styles.firstOrNull { it.id == task.fullscreenStyleId && it.isEnabled(settings) } ?: global
 
         TaskFullscreenStyleMode.RANDOM -> {
             val category = task.fullscreenRandomCategory
-            val scoped = if (category != null) styles.filter { it.category == category } else styles
-            val pool = scoped.ifEmpty { styles }
+            val scoped = if (category != null) enabledStyles.filter { it.category == category } else enabledStyles
+            val pool = scoped.ifEmpty { enabledStyles }
             if (pool.isEmpty()) {
                 global
             } else {

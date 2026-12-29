@@ -74,7 +74,6 @@ fun AlarmFullscreenContent(
                         attempt = attempt,
                         tension = tension,
                         alertTint = alertTint,
-                        celebrating = celebrating,
                         modifier = Modifier.fillMaxSize(),
                     )
                 },
@@ -94,10 +93,15 @@ fun AlarmFullscreenContent(
                 attempt = attempt,
                 tension = tension,
                 alertTint = alertTint,
-                celebrating = celebrating,
                 modifier = Modifier.fillMaxSize(),
             )
         }
+
+        // 绽放层固定盖在背景/自定义媒体之上，保证任何全屏样式完成时都能看到。
+        AlarmCelebrationOverlay(
+            celebrating = celebrating,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         Column(
             Modifier

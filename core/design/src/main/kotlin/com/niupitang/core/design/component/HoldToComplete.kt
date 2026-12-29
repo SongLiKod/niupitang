@@ -32,7 +32,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.niupitang.core.design.theme.LocalHoldToCompleteMillis
 import com.niupitang.core.design.theme.LocalSugarColors
+import com.niupitang.domain.model.MAX_HOLD_COMPLETE_MILLIS
+import com.niupitang.domain.model.MIN_HOLD_COMPLETE_MILLIS
 import com.niupitang.core.design.theme.SugarText
 import kotlinx.coroutines.launch
 
@@ -49,6 +52,8 @@ fun TapToComplete(
     enabled: Boolean = true,
 ) {
     val colors = LocalSugarColors.current
+    val holdMillis = LocalHoldToCompleteMillis.current
+        .coerceIn(MIN_HOLD_COMPLETE_MILLIS, MAX_HOLD_COMPLETE_MILLIS)
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -65,7 +70,7 @@ fun TapToComplete(
                 CircleShape,
             )
             .semantics { contentDescription = "完成" }
-            .pointerInput(enabled, size) {
+            .pointerInput(enabled, size, holdMillis) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
@@ -73,7 +78,7 @@ fun TapToComplete(
                         val job = scope.launch {
                             progress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(600, easing = LinearEasing),
+                                animationSpec = tween(holdMillis, easing = LinearEasing),
                             )
                             if (!fired && progress.value >= 1f) {
                                 fired = true
@@ -130,7 +135,7 @@ fun TapToComplete(
 }
 
 /**
- * 长按完成环：外圈 600ms 走完触发 onComplete，中途松手回弹到 0。
+ * 长按完成环：外圈按设置里的长按时长走完触发 onComplete，中途松手回弹到 0。
  * 单击无效，适合 L3/L4 防误触。
  */
 @Composable
@@ -139,10 +144,12 @@ fun HoldToComplete(
     modifier: Modifier = Modifier,
     label: String = "按住完成",
     size: Dp = 132.dp,
-    holdMillis: Int = 600,
+    holdMillis: Int? = null,
     enabled: Boolean = true,
 ) {
     val colors = LocalSugarColors.current
+    val effectiveHoldMillis = (holdMillis ?: LocalHoldToCompleteMillis.current)
+        .coerceIn(MIN_HOLD_COMPLETE_MILLIS, MAX_HOLD_COMPLETE_MILLIS)
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -159,7 +166,7 @@ fun HoldToComplete(
                 CircleShape,
             )
             .semantics { contentDescription = "长按 $label" }
-            .pointerInput(holdMillis, enabled) {
+            .pointerInput(effectiveHoldMillis, enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
@@ -167,7 +174,7 @@ fun HoldToComplete(
                         val job = scope.launch {
                             progress.animateTo(
                                 targetValue = 1f,
-                                animationSpec = tween(holdMillis, easing = LinearEasing),
+                                animationSpec = tween(effectiveHoldMillis, easing = LinearEasing),
                             )
                             if (!fired && progress.value >= 1f) {
                                 fired = true

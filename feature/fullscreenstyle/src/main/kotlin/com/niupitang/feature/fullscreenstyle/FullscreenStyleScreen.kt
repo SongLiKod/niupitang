@@ -51,6 +51,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.design.alarm.ALARM_CELEBRATION_HOLD_MILLIS
 import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.alarm.AlarmVisualScene
 import com.niupitang.core.design.alarm.ReminderBackgroundHost
@@ -72,7 +73,10 @@ import com.niupitang.domain.model.BackgroundScaleMode
 import com.niupitang.domain.model.ReminderBackgroundType
 import com.niupitang.domain.model.ReminderStyle
 import com.niupitang.domain.model.ReminderStyleCategory
+import com.niupitang.domain.model.builtInStyleIds
 import com.niupitang.domain.model.catalogName
+import com.niupitang.domain.model.hasBuiltInStyles
+import com.niupitang.domain.model.isEnabled
 import kotlinx.coroutines.delay
 import android.widget.Toast
 
@@ -227,7 +231,42 @@ fun FullscreenStyleScreen(
                     }
                     groups.forEach { (category, styles) ->
                         item(key = "header_${filter.name}_${category.name}") {
-                            SugarSectionTitle("${category.label} · ${styles.size}")
+                            val colors = LocalSugarColors.current
+                            if (category.hasBuiltInStyles) {
+                                val builtInIds = category.builtInStyleIds()
+                                val enabledCount = builtInIds.count { it !in state.settings.disabledBuiltInStyleIds }
+                                val allDisabled = enabledCount == 0
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = SugarSpacing.page, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            category.label,
+                                            style = SugarText.topTitle.copy(fontSize = 17.sp),
+                                            color = colors.ink,
+                                        )
+                                        Text(
+                                            "已开启 $enabledCount/${builtInIds.size}",
+                                            color = colors.ink2,
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (allDisabled) "开启本组" else "关闭本组",
+                                        color = if (allDisabled) colors.caramel else colors.ink2,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .clickable { viewModel.toggleBuiltInCategory(category) }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    )
+                                }
+                            } else {
+                                SugarSectionTitle("${category.label} · ${styles.size}")
+                            }
                         }
                         val rows = styles.chunked(2)
                         items(rows.size, key = { index ->
@@ -246,12 +285,14 @@ fun FullscreenStyleScreen(
                                         FullscreenStyleCard(
                                             style = style,
                                             selected = style.id == selected.id,
+                                            enabled = style.isEnabled(state.settings),
                                             fallbackBuiltIn = state.settings.alarmVisualStyle,
                                             onSelect = { viewModel.selectStyle(style) },
                                             onPreview = { previewStyle = style },
                                             onEdit = { viewModel.startEdit(style) },
                                             onDelete = { deleteTarget = style },
                                             onDuplicate = { viewModel.duplicateBuiltIn(style) },
+                                            onToggleEnabled = { viewModel.toggleBuiltInStyle(style) },
                                         )
                                     }
                                 }
@@ -294,12 +335,14 @@ fun FullscreenStyleScreen(
 private fun FullscreenStyleCard(
     style: ReminderStyle,
     selected: Boolean,
+    enabled: Boolean,
     fallbackBuiltIn: AlarmVisualStyle,
     onSelect: () -> Unit,
     onPreview: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
+    onToggleEnabled: () -> Unit,
 ) {
     val colors = LocalSugarColors.current
     Box(
@@ -354,6 +397,13 @@ private fun FullscreenStyleCard(
                         Box(Modifier.fillMaxSize().background(colors.bg.copy(alpha = scrim)))
                     }
                 }
+                if (!enabled) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(colors.bg.copy(alpha = 0.55f)),
+                    )
+                }
                 if (selected) {
                     Text(
                         "使用中",
@@ -367,8 +417,12 @@ private fun FullscreenStyleCard(
                     )
                 }
                 Text(
-                    if (style.isBuiltIn) "内置" else "自定义",
-                    color = colors.ink,
+                    when {
+                        !style.isBuiltIn -> "自定义"
+                        !enabled -> "内置 · 已关闭"
+                        else -> "内置"
+                    },
+                    color = if (enabled) colors.ink else colors.ink2,
                     fontSize = 9.sp,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -427,6 +481,11 @@ private fun FullscreenStyleCard(
                     StyleCardAction("编辑", colors.ink2, onEdit)
                     StyleCardAction("删除", colors.alert, onDelete)
                 } else {
+                    StyleCardAction(
+                        label = if (enabled) "关闭" else "开启",
+                        color = if (enabled) colors.ink2 else colors.caramel,
+                        onClick = onToggleEnabled,
+                    )
                     StyleCardAction("复制", colors.ink2, onDuplicate)
                 }
             }
@@ -475,7 +534,7 @@ internal fun StyleFullscreenPreviewDialog(
     )
     LaunchedEffect(celebrating) {
         if (celebrating) {
-            delay(760)
+            delay(ALARM_CELEBRATION_HOLD_MILLIS)
             celebrating = false
         }
     }

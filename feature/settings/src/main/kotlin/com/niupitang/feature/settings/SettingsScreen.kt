@@ -92,6 +92,7 @@ import com.niupitang.core.design.component.SugarTopBar
 import com.niupitang.core.design.component.rememberSugarBreath
 import com.niupitang.core.design.component.rememberSugarShimmer
 import com.niupitang.core.design.icon.SugarIcons
+import com.niupitang.core.design.theme.AuroraNight
 import com.niupitang.core.design.theme.CaramelPaper
 import com.niupitang.core.design.theme.IndigoNight
 import com.niupitang.core.design.theme.LocalSugarColors
@@ -104,6 +105,7 @@ import com.niupitang.core.design.theme.ThemeDeriver
 import com.niupitang.core.design.theme.contrastRatio
 import com.niupitang.core.design.theme.parseArgbOrNull
 import com.niupitang.core.design.theme.toArgbLong
+import com.niupitang.domain.model.HOLD_COMPLETE_OPTIONS_MILLIS
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.StrengthLevel
 import com.niupitang.domain.model.ThemeId
@@ -348,6 +350,15 @@ fun SettingsScreen(
                             listOf(1, 3, 5, 10, 15, 30).forEach { minutes ->
                                 SugarChip("$minutes 分", settings.defaultRepeatIntervalMinutes == minutes) {
                                     viewModel.update { it.copy(defaultRepeatIntervalMinutes = minutes) }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("长按完成时长", color = colors.ink2, fontSize = 12.sp)
+                        SugarChipFlow {
+                            HOLD_COMPLETE_OPTIONS_MILLIS.forEach { millis ->
+                                SugarChip(TimeText.holdDuration(millis), settings.holdToCompleteMillis == millis) {
+                                    viewModel.update { it.copy(holdToCompleteMillis = millis) }
                                 }
                             }
                         }
@@ -748,12 +759,12 @@ fun SettingsScreen(
                 item { DividerLine() }
                 item { SugarSectionTitle("数据") }
                 item {
-                    SugarSettingRow("导出 JSON 备份", "任务与记录完整导出", SugarIcons.Download) {
+                    SugarSettingRow("导出 JSON 备份", "任务、记录、配置与模拟位置完整导出", SugarIcons.Download) {
                         exportLauncher.launch("niupitang-backup.json")
                     }
                 }
                 item {
-                    SugarSettingRow("导入 JSON", "按 id 去重覆盖，导入后自动重排", SugarIcons.Upload) {
+                    SugarSettingRow("导入 JSON", "覆盖同 id 数据，恢复配置与地点后重排", SugarIcons.Upload) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
                 }
@@ -1028,6 +1039,7 @@ private fun ThemeRow(selected: ThemeId, settings: com.niupitang.domain.model.App
         ThemeId.NIGHT_SUGAR to NightSugar,
         ThemeId.MINT_PAPER to MintPaper,
         ThemeId.INDIGO_NIGHT to IndigoNight,
+        ThemeId.AURORA_NIGHT to AuroraNight,
         ThemeId.CUSTOM to ThemeDeriver.derive(
             Color(settings.customSeedArgb),
             Color(settings.customBgArgb),
@@ -1119,6 +1131,7 @@ private fun ThemeSwatch(
                 ThemeId.NIGHT_SUGAR -> "夜糖"
                 ThemeId.MINT_PAPER -> "薄荷纸"
                 ThemeId.INDIGO_NIGHT -> "靛蓝夜"
+                ThemeId.AURORA_NIGHT -> "弥散光"
                 ThemeId.CUSTOM -> "自定义"
             },
             color = if (selected) current.caramel else current.ink2,

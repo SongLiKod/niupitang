@@ -83,6 +83,22 @@ val IndigoNight = SugarColors(
     shadow = Color(0xFF000000),
 )
 
+/** 弥散光：烟黑底 + 虹彩强调色，配合 AuroraGlass 系列组件使用。 */
+val AuroraNight = SugarColors(
+    bg = AuroraColors.Canvas,
+    surface = Color(0xFF14151F),
+    surface2 = Color(0xFF1E202C),
+    caramel = Color(0xFFB2A0F6),
+    caramelDeep = Color(0xFFFF9FBE),
+    malt = Color(0xFF82E6FB),
+    ink = AuroraColors.Ink,
+    ink2 = AuroraColors.InkDim,
+    line = Color(0xFF2B2D3D),
+    alert = Color(0xFFFF8E86),
+    success = AuroraColors.Mint,
+    shadow = Color(0xFF000000),
+)
+
 /** 自定义主题：只允许改主色与底色两个锚点，其余由 LAB 推导并强制对比度。 */
 object ThemeDeriver {
     fun derive(seed: Color, bgSeed: Color, dark: Boolean): SugarColors {
@@ -119,6 +135,7 @@ object ThemeDeriver {
         ThemeId.NIGHT_SUGAR -> NightSugar
         ThemeId.MINT_PAPER -> MintPaper
         ThemeId.INDIGO_NIGHT -> IndigoNight
+        ThemeId.AURORA_NIGHT -> AuroraNight
         ThemeId.CUSTOM -> derive(Color(seedArgb), Color(bgArgb), dark)
     }
 

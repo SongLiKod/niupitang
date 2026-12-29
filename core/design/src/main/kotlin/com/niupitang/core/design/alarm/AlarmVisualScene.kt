@@ -13,7 +13,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -159,7 +158,6 @@ fun AlarmVisualScene(
     alertTint: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    celebrating: Boolean = false,
     preview: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -182,11 +180,6 @@ fun AlarmVisualScene(
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(4600, easing = LinearEasing), RepeatMode.Restart),
         label = "blink",
-    )
-    val celebration by animateFloatAsState(
-        targetValue = if (celebrating) 1f else 0f,
-        animationSpec = tween(760, easing = FastOutSlowInEasing),
-        label = "celebration",
     )
     val loopTension = 0.25f + 0.75f * (0.5f + 0.5f * sin(phase * TWO_PI - PI.toFloat() / 2f))
     val effectiveTension = if (preview) loopTension else tension.coerceIn(0f, 1f)
@@ -336,7 +329,6 @@ fun AlarmVisualScene(
                 AlarmVisualStyle.SUGAR_MINIMAL_WORD ->
                     drawMinimalWordScene(colors, attempt, effectiveTension, phase, intense, compact)
             }
-            if (celebration > 0.001f) drawCelebration(colors, celebration, compact)
         }
         content()
     }
@@ -4127,42 +4119,6 @@ private fun DrawScope.drawMinimalWordScene(
             color = highlight.copy(alpha = alpha * 0.55f),
             radius = glyphSize * 0.10f,
             center = Offset(sweepX, center.y + glyphSize * 0.05f),
-        )
-    }
-}
-
-private fun DrawScope.drawCelebration(
-    colors: SugarColors,
-    progress: Float,
-    compact: Boolean,
-) {
-    val p = progress.coerceIn(0f, 1f)
-    val accent = colors.caramel
-    val center = Offset(size.width * 0.5f, size.height * 0.24f)
-    val maxRadius = size.minDimension * 0.55f
-    repeat(2) { ring ->
-        val radius = maxRadius * (0.25f + 0.75f * p) * (1f - ring * 0.28f)
-        drawCircle(
-            color = accent.copy(alpha = (1f - p) * (0.35f - ring * 0.12f)),
-            radius = radius,
-            center = center,
-            style = Stroke(width = (1f + (1f - p) * 4f).dp.toPx()),
-        )
-    }
-    val dropCount = if (compact) 10 else 18
-    repeat(dropCount) { i ->
-        val angle = i.toFloat() / dropCount * TWO_PI
-        val distance = maxRadius * (0.08f + 0.92f * p)
-        val x = center.x + cos(angle) * distance
-        val y = center.y + sin(angle) * distance + p * p * size.height * 0.12f
-        drawCircle(
-            color = if (i % 3 == 0) {
-                colors.malt.copy(alpha = 1f - p)
-            } else {
-                accent.copy(alpha = 1f - p)
-            },
-            radius = size.minDimension * (0.006f + 0.004f * (1f - p)),
-            center = Offset(x, y),
         )
     }
 }

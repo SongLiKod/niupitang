@@ -42,8 +42,11 @@ class TodayWidgetProvider : AppWidgetProvider() {
                     entry.leaveRepository(),
                     Instant.now(),
                 )
+                val palette = runCatching {
+                    WidgetTheme.resolve(context, entry.settingsRepository().current())
+                }.getOrElse { WidgetTheme.resolve(context, com.niupitang.domain.model.AppSettings()) }
                 appWidgetIds.forEach { id ->
-                    runCatching { appWidgetManager.updateAppWidget(id, render(context, state)) }
+                    runCatching { appWidgetManager.updateAppWidget(id, render(context, state, palette)) }
                 }
                 if (state.hasTask && !state.due) {
                     // 没有“天”时显示时/分/秒，需要秒级刷新；有“天”时时/分即可。
@@ -84,8 +87,9 @@ class TodayWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun render(context: Context, state: WidgetState): RemoteViews {
+        private fun render(context: Context, state: WidgetState, palette: WidgetPalette): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.today_widget)
+            applyPalette(views, palette)
             views.setTextViewText(R.id.widget_title, state.title)
             views.setTextViewText(R.id.widget_meta, state.meta)
             val note = state.note?.takeIf { it.isNotBlank() }
@@ -163,6 +167,80 @@ class TodayWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openPending)
             return views
+        }
+
+        private fun applyPalette(views: RemoteViews, palette: WidgetPalette) {
+            views.setInt(R.id.widget_root, "setBackgroundResource", palette.background)
+            views.setInt(R.id.widget_time, "setBackgroundResource", palette.timePill)
+
+            val blocks = intArrayOf(
+                R.id.widget_count_days_block,
+                R.id.widget_count_hours_block,
+                R.id.widget_count_minutes_block,
+                R.id.widget_count_seconds_block,
+                R.id.widget_now,
+            )
+            val threads = intArrayOf(
+                R.id.widget_count_sep1,
+                R.id.widget_count_sep2,
+                R.id.widget_count_sep3,
+            )
+            blocks.forEach { views.setInt(it, "setBackgroundResource", palette.countdownBlock) }
+            threads.forEach { views.setInt(it, "setBackgroundResource", palette.thread) }
+
+            views.setTextColor(R.id.widget_brand, palette.caramel)
+            views.setTextColor(R.id.widget_time, palette.caramelDeep)
+            views.setTextColor(R.id.widget_title, palette.ink)
+            views.setTextColor(R.id.widget_meta, palette.ink2)
+            views.setTextColor(R.id.widget_note, palette.ink2)
+            views.setTextColor(R.id.widget_countdown_suffix, palette.ink2)
+            views.setTextColor(R.id.widget_now, palette.onCaramel)
+
+            intArrayOf(
+                R.id.widget_count_days_value,
+                R.id.widget_count_hours_value,
+                R.id.widget_count_minutes_value,
+                R.id.widget_count_seconds_value,
+                R.id.widget_count_days_unit,
+                R.id.widget_count_hours_unit,
+                R.id.widget_count_minutes_unit,
+                R.id.widget_count_seconds_unit,
+            ).forEach { views.setTextColor(it, palette.onCaramel) }
+
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                palette.tintBackground?.let {
+                    views.setColorStateList(
+                        R.id.widget_root,
+                        "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(it),
+                    )
+                }
+                palette.tintTimePill?.let {
+                    views.setColorStateList(
+                        R.id.widget_time,
+                        "setBackgroundTintList",
+                        android.content.res.ColorStateList.valueOf(it),
+                    )
+                }
+                palette.tintCountdownBlock?.let { tint ->
+                    blocks.forEach {
+                        views.setColorStateList(
+                            it,
+                            "setBackgroundTintList",
+                            android.content.res.ColorStateList.valueOf(tint),
+                        )
+                    }
+                }
+                palette.tintThread?.let { tint ->
+                    threads.forEach {
+                        views.setColorStateList(
+                            it,
+                            "setBackgroundTintList",
+                            android.content.res.ColorStateList.valueOf(tint),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -267,6 +345,7 @@ private fun TaskRepository.getEnabledSyncSafe(): List<Task> = runCatching {
 @InstallIn(SingletonComponent::class)
 interface WidgetEntryPoint {
     fun taskRepository(): TaskRepository
+    fun settingsRepository(): com.niupitang.domain.model.SettingsRepository
     fun muteWindowRepository(): MuteWindowRepository
     fun leaveRepository(): LeaveRepository
     fun completeTask(): CompleteTaskUseCase

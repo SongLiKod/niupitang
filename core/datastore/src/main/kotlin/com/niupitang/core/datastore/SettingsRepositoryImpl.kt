@@ -8,10 +8,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.niupitang.core.common.VoiceWakeContract
 import com.niupitang.core.common.VoiceWakePhrase
 import com.niupitang.domain.model.AppSettings
+import com.niupitang.domain.model.MAX_HOLD_COMPLETE_MILLIS
+import com.niupitang.domain.model.MIN_HOLD_COMPLETE_MILLIS
 import com.niupitang.domain.model.AlarmVisualStyle
 import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.StrengthLevel
@@ -38,11 +41,13 @@ class SettingsRepositoryImpl @Inject constructor(
         val themeMode = stringPreferencesKey("theme_mode")
         val alarmVisualStyle = stringPreferencesKey("alarm_visual_style")
         val selectedReminderStyleId = stringPreferencesKey("selected_reminder_style_id")
+        val disabledBuiltInStyles = stringSetPreferencesKey("disabled_builtin_styles")
         val customSeed = longPreferencesKey("custom_seed")
         val customBg = longPreferencesKey("custom_bg")
         val defaultStrength = stringPreferencesKey("default_strength")
         val defaultRepeat = intPreferencesKey("default_repeat")
         val defaultSnooze = intPreferencesKey("default_snooze")
+        val holdComplete = intPreferencesKey("hold_complete_ms")
         val quietEnabled = booleanPreferencesKey("quiet_enabled")
         val quietStart = intPreferencesKey("quiet_start")
         val quietEnd = intPreferencesKey("quiet_end")
@@ -82,11 +87,16 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[Keys.themeMode] = next.themeMode.name
             prefs[Keys.alarmVisualStyle] = next.alarmVisualStyle.name
             prefs[Keys.selectedReminderStyleId] = next.selectedReminderStyleId ?: ""
+            prefs[Keys.disabledBuiltInStyles] = next.disabledBuiltInStyleIds
             prefs[Keys.customSeed] = next.customSeedArgb
             prefs[Keys.customBg] = next.customBgArgb
             prefs[Keys.defaultStrength] = next.defaultStrength.name
             prefs[Keys.defaultRepeat] = next.defaultRepeatIntervalMinutes
             prefs[Keys.defaultSnooze] = next.defaultSnoozeMinutes
+            prefs[Keys.holdComplete] = next.holdToCompleteMillis.coerceIn(
+                MIN_HOLD_COMPLETE_MILLIS,
+                MAX_HOLD_COMPLETE_MILLIS,
+            )
             prefs[Keys.quietEnabled] = next.quietHoursEnabled
             prefs[Keys.quietStart] = next.quietStartMinute
             prefs[Keys.quietEnd] = next.quietEndMinute
@@ -121,6 +131,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 runCatching { AlarmVisualStyle.valueOf(it) }.getOrNull()
             } ?: defaults.alarmVisualStyle,
             selectedReminderStyleId = this[Keys.selectedReminderStyleId]?.takeIf { it.isNotBlank() },
+            disabledBuiltInStyleIds = this[Keys.disabledBuiltInStyles]?.toSet() ?: emptySet(),
             customSeedArgb = this[Keys.customSeed] ?: defaults.customSeedArgb,
             customBgArgb = this[Keys.customBg] ?: defaults.customBgArgb,
             defaultStrength = this[Keys.defaultStrength]?.let {
@@ -128,6 +139,8 @@ class SettingsRepositoryImpl @Inject constructor(
             } ?: defaults.defaultStrength,
             defaultRepeatIntervalMinutes = this[Keys.defaultRepeat] ?: defaults.defaultRepeatIntervalMinutes,
             defaultSnoozeMinutes = this[Keys.defaultSnooze] ?: defaults.defaultSnoozeMinutes,
+            holdToCompleteMillis = (this[Keys.holdComplete] ?: defaults.holdToCompleteMillis)
+                .coerceIn(MIN_HOLD_COMPLETE_MILLIS, MAX_HOLD_COMPLETE_MILLIS),
             quietHoursEnabled = this[Keys.quietEnabled] ?: defaults.quietHoursEnabled,
             quietStartMinute = this[Keys.quietStart] ?: defaults.quietStartMinute,
             quietEndMinute = this[Keys.quietEnd] ?: defaults.quietEndMinute,

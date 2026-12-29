@@ -414,6 +414,10 @@ fun SugarPageBackground(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
+    if (com.niupitang.core.design.theme.LocalAuroraStyle.current) {
+        AuroraBackdrop(modifier = modifier.fillMaxWidth().fillMaxSize(), content = content)
+        return
+    }
     val colors = LocalSugarColors.current
     Box(
         modifier

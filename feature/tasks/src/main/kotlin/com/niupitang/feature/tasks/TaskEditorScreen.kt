@@ -165,6 +165,10 @@ fun TaskEditorScreen(
                     WhenSection(
                         task = task,
                         update = viewModel::update,
+                        relativeMode = state.relativeMode,
+                        relativeTotalMinutes = state.relativeTotalMinutes,
+                        onRelativeMode = viewModel::setRelativeMode,
+                        onRelativeTotalMinutes = viewModel::setRelativeTotalMinutes,
                         onPickTime = { showTimePicker = true },
                         onPickDate = { dateTarget = it },
                         onRuleType = viewModel::setRuleType,

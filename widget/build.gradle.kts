@@ -8,6 +8,9 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:design"))
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui.graphics)
     implementation(project(":domain:model"))
     implementation(project(":domain:usecase"))
     implementation(project(":core:common"))

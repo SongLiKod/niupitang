@@ -1,8 +1,14 @@
 package com.niupitang.domain.model
 
-enum class ThemeId { CARAMEL_PAPER, NIGHT_SUGAR, MINT_PAPER, INDIGO_NIGHT, CUSTOM }
+enum class ThemeId { CARAMEL_PAPER, NIGHT_SUGAR, MINT_PAPER, INDIGO_NIGHT, AURORA_NIGHT, CUSTOM }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** 长按完成时长的默认值、可调范围与设置页可选项（毫秒）。 */
+const val DEFAULT_HOLD_COMPLETE_MILLIS = 600
+const val MIN_HOLD_COMPLETE_MILLIS = 300
+const val MAX_HOLD_COMPLETE_MILLIS = 5000
+val HOLD_COMPLETE_OPTIONS_MILLIS = listOf(500, 600, 800, 1000, 1500, 2000, 3000)
 
 /** 全屏提醒页的视觉方案；动画实现位于 core:design 的 AlarmVisualScene。 */
 enum class AlarmVisualStyle {
@@ -47,11 +53,15 @@ data class AppSettings(
     val alarmVisualStyle: AlarmVisualStyle = AlarmVisualStyle.STICKY_THREAD,
     /** 选中的自定义全屏样式；为 null 时使用 alarmVisualStyle 对应的内置样式。 */
     val selectedReminderStyleId: String? = null,
+    /** 被关闭的内置全屏样式 ID（ReminderStyle.id，形如 builtin:STICKY_THREAD）。 */
+    val disabledBuiltInStyleIds: Set<String> = emptySet(),
     val customSeedArgb: Long = 0xFFC87A33,
     val customBgArgb: Long = 0xFFF7F2E8,
     val defaultStrength: StrengthLevel = StrengthLevel.L2,
     val defaultRepeatIntervalMinutes: Int = 5,
     val defaultSnoozeMinutes: Int = 10,
+    /** 长按完成需要按住的时长（毫秒），所有页面与文案统一读取这里。 */
+    val holdToCompleteMillis: Int = DEFAULT_HOLD_COMPLETE_MILLIS,
     val quietHoursEnabled: Boolean = true,
     val quietStartMinute: Int = 23 * 60 + 30,
     val quietEndMinute: Int = 7 * 60,

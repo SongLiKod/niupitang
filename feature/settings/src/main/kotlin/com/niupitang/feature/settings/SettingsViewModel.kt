@@ -16,6 +16,8 @@ import com.niupitang.domain.usecase.DowngradeAllUseCase
 import com.niupitang.domain.usecase.RescheduleAllUseCase
 import com.niupitang.service.alarmcore.DailyDigestScheduler
 import com.niupitang.service.alarmcore.DailyDigestSnapshot
+import com.niupitang.service.location.GeoFenceManager
+import com.niupitang.service.location.MockLocationController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -51,6 +53,8 @@ class SettingsViewModel @Inject constructor(
     private val downgradeAll: DowngradeAllUseCase,
     private val rescheduleAll: RescheduleAllUseCase,
     private val dailyDigestScheduler: DailyDigestScheduler,
+    private val geoFenceManager: GeoFenceManager,
+    private val mockLocation: MockLocationController,
 ) : ViewModel() {
 
     private val crashReportCount = MutableStateFlow(0)
@@ -164,7 +168,18 @@ class SettingsViewModel @Inject constructor(
                 ?: error("读不到文件")
             val summary = backupRepository.importJson(text)
             rescheduleAll()
-            _effects.send(SettingsEffect.Toast("导入 ${summary.tasks} 个任务、${summary.logs} 条记录"))
+            runCatching { geoFenceManager.syncAll() }
+            if (!settingsRepository.current().mockLocationEnabled) {
+                runCatching { mockLocation.stop() }
+            }
+            val parts = buildList {
+                add("${summary.tasks} 个任务")
+                add("${summary.logs} 条记录")
+                if (summary.locationPresets > 0) add("${summary.locationPresets} 个地点")
+                if (summary.geoReminders > 0) add("${summary.geoReminders} 条位置提醒")
+                if (summary.settingsRestored) add("配置")
+            }
+            _effects.send(SettingsEffect.Toast("已导入 ${parts.joinToString("、")}"))
         }.onFailure { _effects.send(SettingsEffect.Toast("导入失败：${it.message ?: "格式不对"}")) }
     }
 

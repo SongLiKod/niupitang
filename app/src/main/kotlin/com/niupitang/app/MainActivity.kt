@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                 themeMode = state.settings.themeMode,
                 customSeedArgb = state.settings.customSeedArgb,
                 customBgArgb = state.settings.customBgArgb,
+                holdToCompleteMillis = state.settings.holdToCompleteMillis,
             ) {
                 if (!state.ready) {
                     SplashPlaceholder()

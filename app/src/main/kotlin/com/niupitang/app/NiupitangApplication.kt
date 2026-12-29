@@ -84,6 +84,24 @@ class NiupitangApplication : Application() {
                     }
                 }
         }
+        // 切换主题（含自定义色与跟随系统深浅色）后同步刷新桌面小组件。
+        scope.launch {
+            settingsRepository.settings
+                .map {
+                    listOf(
+                        it.themeId,
+                        it.themeMode,
+                        it.customSeedArgb,
+                        it.customBgArgb,
+                    )
+                }
+                .distinctUntilChanged()
+                .collect {
+                    runCatching {
+                        TodayWidgetProvider.updateAll(this@NiupitangApplication)
+                    }
+                }
+        }
         // 守护开关是用户级设置：开启时尽量常驻，关闭时立即撤掉通知。
         // 进程若是由闹钟/广播在后台拉起，startForegroundService 可能被系统拒绝，
         // ReminderGuardService.start 内部已 runCatching，不会影响主提醒链路。

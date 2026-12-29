@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.AlarmDisplayState
 import com.niupitang.core.common.TimeText
+import com.niupitang.core.design.alarm.ALARM_CELEBRATION_HOLD_MILLIS
 import com.niupitang.core.design.alarm.AlarmFullscreenContent
 import com.niupitang.core.design.component.HoldToComplete
 import com.niupitang.core.design.component.TapToComplete
@@ -89,6 +90,7 @@ class AlarmActivity : ComponentActivity() {
                 themeMode = state.settings.themeMode,
                 customSeedArgb = state.settings.customSeedArgb,
                 customBgArgb = state.settings.customBgArgb,
+                holdToCompleteMillis = state.settings.holdToCompleteMillis,
             ) {
                 LaunchedEffect(viewModel) {
                     viewModel.effects.collect { effect ->
@@ -201,7 +203,7 @@ private fun AlarmScreen(
         if (!celebrating) {
             celebrating = true
             scope.launch {
-                delay(760)
+                delay(ALARM_CELEBRATION_HOLD_MILLIS)
                 onComplete()
             }
         }

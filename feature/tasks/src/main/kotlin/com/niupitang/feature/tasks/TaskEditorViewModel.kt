@@ -46,6 +46,8 @@ data class EditorUiState(
     val presets: List<LocationPreset> = emptyList(),
     val reminderStyles: List<ReminderStyle> = emptyList(),
     val isNew: Boolean = true,
+    val relativeMode: Boolean = false,
+    val relativeTotalMinutes: Int = 60,
     val saving: Boolean = false,
     val error: String? = null,
     val loaded: Boolean = false,
@@ -78,6 +80,8 @@ class TaskEditorViewModel @Inject constructor(
     private val saving = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
     private val loaded = MutableStateFlow(false)
+    private val relativeMode = MutableStateFlow(false)
+    private val relativeTotalMinutes = MutableStateFlow(60)
 
     val state: StateFlow<EditorUiState> = combine(
         combine(form, settingsRepository.settings, apps) { task, settings, installed ->
@@ -86,7 +90,8 @@ class TaskEditorViewModel @Inject constructor(
         presets,
         combine(saving, error, loaded) { s, e, l -> Triple(s, e, l) },
         reminderStyleRepository.observeAll(),
-    ) { (task, settings, installed), presetList, (isSaving, err, isLoaded), reminderStyles ->
+        combine(relativeMode, relativeTotalMinutes) { mode, minutes -> mode to minutes },
+    ) { (task, settings, installed), presetList, (isSaving, err, isLoaded), reminderStyles, (isRelative, minutes) ->
         EditorUiState(
             task = task,
             settings = settings,
@@ -94,6 +99,8 @@ class TaskEditorViewModel @Inject constructor(
             presets = presetList,
             reminderStyles = reminderStyles,
             isNew = isNew,
+            relativeMode = isRelative,
+            relativeTotalMinutes = minutes,
             saving = isSaving,
             error = err,
             loaded = isLoaded,
@@ -148,6 +155,18 @@ class TaskEditorViewModel @Inject constructor(
         error.value = null
     }
 
+    fun setRelativeMode(enabled: Boolean) {
+        relativeMode.value = enabled
+        if (enabled) {
+            // 倒计时创建的目标固定为一次性提醒，保存时再换算成具体日期和时刻。
+            update { it.copy(ruleType = RuleType.ONCE) }
+        }
+    }
+
+    fun setRelativeTotalMinutes(minutes: Int) {
+        relativeTotalMinutes.value = minutes.coerceIn(MIN_RELATIVE_MINUTES, MAX_RELATIVE_MINUTES)
+    }
+
     fun setRuleType(type: RuleType) = update {
         val mask = when (type) {
             RuleType.WEEKLY -> if (it.weekdaysMask == 0) WEEKDAYS_WORKDAYS_MASK else it.weekdaysMask
@@ -175,9 +194,22 @@ class TaskEditorViewModel @Inject constructor(
         if (saving.value) return
         viewModelScope.launch {
             saving.value = true
-            val task = form.value.copy(
-                title = form.value.title.trim(),
-                state = if (isNew) TaskState.SCHEDULED else form.value.state,
+            val source = if (relativeMode.value) {
+                val target = relativeTarget(java.time.ZonedDateTime.now(), relativeTotalMinutes.value)
+                val targetDate = target.toLocalDate()
+                form.value.copy(
+                    ruleType = RuleType.ONCE,
+                    triggerHour = target.hour,
+                    triggerMinute = target.minute,
+                    startDate = targetDate,
+                    endDate = form.value.endDate?.takeIf { !it.isBefore(targetDate) },
+                )
+            } else {
+                form.value
+            }
+            val task = source.copy(
+                title = source.title.trim(),
+                state = if (isNew) TaskState.SCHEDULED else source.state,
             )
             val result = if (isNew) createTask(task) else updateTask(task)
             saving.value = false

@@ -15,10 +15,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.niupitang.domain.model.DEFAULT_HOLD_COMPLETE_MILLIS
+import com.niupitang.domain.model.MAX_HOLD_COMPLETE_MILLIS
+import com.niupitang.domain.model.MIN_HOLD_COMPLETE_MILLIS
 import com.niupitang.domain.model.ThemeId
 import com.niupitang.domain.model.ThemeMode
 
 val LocalSugarColors = staticCompositionLocalOf { CaramelPaper }
+
+/** 当前是否启用「弥散光」皮肤（烟黑玻璃 + 虹彩描边 + 独立背景与组件形态）。 */
+val LocalAuroraStyle = staticCompositionLocalOf { false }
+
+/** 长按完成时长（毫秒），由主题从 AppSettings 注入，避免各页面各写一份 600ms。 */
+val LocalHoldToCompleteMillis = staticCompositionLocalOf { DEFAULT_HOLD_COMPLETE_MILLIS }
 
 @Composable
 fun SugarTheme(
@@ -26,11 +35,12 @@ fun SugarTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     customSeedArgb: Long = 0xFFC87A33,
     customBgArgb: Long = 0xFFF7F2E8,
+    holdToCompleteMillis: Int = DEFAULT_HOLD_COMPLETE_MILLIS,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeId) {
-        ThemeId.NIGHT_SUGAR, ThemeId.INDIGO_NIGHT -> true
+        ThemeId.NIGHT_SUGAR, ThemeId.INDIGO_NIGHT, ThemeId.AURORA_NIGHT -> true
         ThemeId.CUSTOM -> when (themeMode) {
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
@@ -89,7 +99,14 @@ fun SugarTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalSugarColors provides colors) {
+    CompositionLocalProvider(
+        LocalSugarColors provides colors,
+        LocalAuroraStyle provides (themeId == ThemeId.AURORA_NIGHT),
+        LocalHoldToCompleteMillis provides holdToCompleteMillis.coerceIn(
+            MIN_HOLD_COMPLETE_MILLIS,
+            MAX_HOLD_COMPLETE_MILLIS,
+        ),
+    ) {
         MaterialTheme(colorScheme = scheme, typography = SugarTypography, content = content)
     }
 }
