@@ -91,92 +91,153 @@ fun GoalSection(task: Task, update: ((Task) -> Task) -> Unit) {
 fun WhenSection(
     task: Task,
     update: ((Task) -> Task) -> Unit,
+    relativeMode: Boolean,
+    relativeTotalMinutes: Int,
+    onRelativeMode: (Boolean) -> Unit,
+    onRelativeTotalMinutes: (Int) -> Unit,
     onPickTime: () -> Unit,
     onPickDate: (DateTarget) -> Unit,
     onRuleType: (RuleType) -> Unit,
 ) {
+    val colors = LocalSugarColors.current
     EditorCard(number = 2, title = "什么时候") {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onPickTime)
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text("触发时间", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
-                Text(
-                    "%02d:%02d".format(task.triggerHour, task.triggerMinute),
-                    style = SugarText.countdownSmall.copy(fontSize = 40.sp),
-                    color = LocalSugarColors.current.ink,
-                )
-            }
-            Icon(SugarIcons.Clock, "选择时间", tint = LocalSugarColors.current.caramel, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.height(6.dp))
-        Text("重复", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
         SugarChipFlow {
-            RuleType.entries.forEach { type ->
-                SugarChip(
-                    text = when (type) {
-                        RuleType.ONCE -> "单次"
-                        RuleType.DAILY -> "每天"
-                        RuleType.WEEKLY -> "每周"
-                        RuleType.INTERVAL -> "间隔"
-                    },
-                    selected = task.ruleType == type,
-                    onClick = { onRuleType(type) },
-                )
-            }
+            SugarChip("指定时刻", !relativeMode) { onRelativeMode(false) }
+            SugarChip("多久之后", relativeMode) { onRelativeMode(true) }
         }
-        when (task.ruleType) {
-            RuleType.ONCE -> {
-                Spacer(Modifier.height(8.dp))
-                DateRow("日期", task.startDate?.toString() ?: "未选择") { onPickDate(DateTarget.START) }
+        Spacer(Modifier.height(8.dp))
+        if (relativeMode) {
+            Text("快捷时长", color = colors.ink2, fontSize = 12.sp)
+            SugarChipFlow {
+                RELATIVE_QUICK_MINUTES.forEach { minutes ->
+                    SugarChip(formatRelativeDuration(minutes), relativeTotalMinutes == minutes) {
+                        onRelativeTotalMinutes(minutes)
+                    }
+                }
             }
-            RuleType.WEEKLY -> {
-                Spacer(Modifier.height(8.dp))
-                WeekdayRow(task.weekdaysMask) { mask -> update { it.copy(weekdaysMask = mask) } }
-            }
-            RuleType.INTERVAL -> {
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SugarTextField(
-                    value = task.intervalN.toString(),
+                    value = (relativeTotalMinutes / 60).toString(),
                     onValueChange = { value ->
-                        value.toIntOrNull()?.let { n -> update { it.copy(intervalN = n.coerceIn(1, 30)) } }
+                        value.toIntOrNull()?.let { hours ->
+                            onRelativeTotalMinutes(hours.coerceIn(0, 168) * 60 + (relativeTotalMinutes % 60))
+                        }
                     },
-                    label = "每 N",
+                    label = "小时",
                     modifier = Modifier.width(110.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
-                Spacer(Modifier.height(6.dp))
-                SugarChipFlow {
-                    IntervalUnit.entries.forEach { unit ->
-                        SugarChip(
-                            text = when (unit) {
-                                IntervalUnit.DAY -> "天"
-                                IntervalUnit.WEEK -> "周"
-                                IntervalUnit.MONTH -> "月"
-                            },
-                            selected = task.intervalUnit == unit,
-                            onClick = { update { it.copy(intervalUnit = unit) } },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                DateRow("起始日", task.startDate?.toString() ?: "未选择") { onPickDate(DateTarget.START) }
+                SugarTextField(
+                    value = (relativeTotalMinutes % 60).toString(),
+                    onValueChange = { value ->
+                        value.toIntOrNull()?.let { minutes ->
+                            onRelativeTotalMinutes((relativeTotalMinutes / 60) * 60 + minutes.coerceIn(0, 59))
+                        }
+                    },
+                    label = "分钟",
+                    modifier = Modifier.width(110.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
             }
-            RuleType.DAILY -> Unit
-        }
-        if (task.ruleType != RuleType.ONCE) {
-            Spacer(Modifier.height(8.dp))
-            Text("日期范围（可选）", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
-            DateRow("开始", task.startDate?.toString() ?: "不限") { onPickDate(DateTarget.START) }
-            if (task.strengthLevel != StrengthLevel.L4) {
-                DateRow("结束", task.endDate?.toString() ?: "不限") { onPickDate(DateTarget.END) }
-                if (task.endDate != null) {
-                    TextButton(onClick = { update { it.copy(endDate = null) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                        Text("清除结束日期", color = LocalSugarColors.current.ink2, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            val now = remember(relativeTotalMinutes) { java.time.ZonedDateTime.now() }
+            Text(
+                formatRelativeTarget(now, relativeTotalMinutes) + " · 保存时起算",
+                color = colors.caramel,
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "按单次任务保存，到点后自动换成具体日期和时刻。",
+                color = colors.ink2,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+            )
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPickTime)
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("触发时间", color = colors.ink2, fontSize = 12.sp)
+                    Text(
+                        "%02d:%02d".format(task.triggerHour, task.triggerMinute),
+                        style = SugarText.countdownSmall.copy(fontSize = 40.sp),
+                        color = colors.ink,
+                    )
+                }
+                Icon(SugarIcons.Clock, "选择时间", tint = colors.caramel, modifier = Modifier.size(24.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("重复", color = colors.ink2, fontSize = 12.sp)
+            SugarChipFlow {
+                RuleType.entries.forEach { type ->
+                    SugarChip(
+                        text = when (type) {
+                            RuleType.ONCE -> "单次"
+                            RuleType.DAILY -> "每天"
+                            RuleType.WEEKLY -> "每周"
+                            RuleType.INTERVAL -> "间隔"
+                        },
+                        selected = task.ruleType == type,
+                        onClick = { onRuleType(type) },
+                    )
+                }
+            }
+            when (task.ruleType) {
+                RuleType.ONCE -> {
+                    Spacer(Modifier.height(8.dp))
+                    DateRow("日期", task.startDate?.toString() ?: "未选择") { onPickDate(DateTarget.START) }
+                }
+                RuleType.WEEKLY -> {
+                    Spacer(Modifier.height(8.dp))
+                    WeekdayRow(task.weekdaysMask) { mask -> update { it.copy(weekdaysMask = mask) } }
+                }
+                RuleType.INTERVAL -> {
+                    Spacer(Modifier.height(8.dp))
+                    SugarTextField(
+                        value = task.intervalN.toString(),
+                        onValueChange = { value ->
+                            value.toIntOrNull()?.let { n -> update { it.copy(intervalN = n.coerceIn(1, 30)) } }
+                        },
+                        label = "每 N",
+                        modifier = Modifier.width(110.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    SugarChipFlow {
+                        IntervalUnit.entries.forEach { unit ->
+                            SugarChip(
+                                text = when (unit) {
+                                    IntervalUnit.DAY -> "天"
+                                    IntervalUnit.WEEK -> "周"
+                                    IntervalUnit.MONTH -> "月"
+                                },
+                                selected = task.intervalUnit == unit,
+                                onClick = { update { it.copy(intervalUnit = unit) } },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    DateRow("起始日", task.startDate?.toString() ?: "未选择") { onPickDate(DateTarget.START) }
+                }
+                RuleType.DAILY -> Unit
+            }
+            if (task.ruleType != RuleType.ONCE) {
+                Spacer(Modifier.height(8.dp))
+                Text("日期范围（可选）", color = colors.ink2, fontSize = 12.sp)
+                DateRow("开始", task.startDate?.toString() ?: "不限") { onPickDate(DateTarget.START) }
+                if (task.strengthLevel != StrengthLevel.L4) {
+                    DateRow("结束", task.endDate?.toString() ?: "不限") { onPickDate(DateTarget.END) }
+                    if (task.endDate != null) {
+                        TextButton(onClick = { update { it.copy(endDate = null) } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                            Text("清除结束日期", color = colors.ink2, fontSize = 12.sp)
+                        }
                     }
                 }
             }
