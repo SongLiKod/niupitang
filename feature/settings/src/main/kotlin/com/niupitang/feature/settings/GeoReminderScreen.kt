@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.common.CoordinateText
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
 import com.niupitang.core.design.component.SugarChipFlow
@@ -261,9 +262,17 @@ private fun PresetRow(preset: LocationPreset) {
             Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(preset.name, color = colors.ink, fontSize = 14.sp)
+                preset.address?.takeIf { it.isNotBlank() }?.let { address ->
+                    Text(
+                        address,
+                        color = colors.ink,
+                        fontSize = 11.sp,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
-                    "${"%.4f".format(java.util.Locale.US, preset.lat)}, " +
-                        "%.4f".format(java.util.Locale.US, preset.lng),
+                    CoordinateText.pair(preset.lat, preset.lng),
                     color = colors.ink2,
                     fontSize = 11.sp,
                 )

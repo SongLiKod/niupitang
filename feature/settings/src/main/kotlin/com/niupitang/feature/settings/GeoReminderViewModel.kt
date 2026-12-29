@@ -3,13 +3,6 @@ package com.niupitang.feature.settings
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.os.Build
-import android.os.Bundle
-import android.os.CancellationSignal
-import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,6 +12,7 @@ import com.niupitang.domain.model.GeoTrigger
 import com.niupitang.domain.model.LocationPreset
 import com.niupitang.domain.model.LocationPresetRepository
 import com.niupitang.service.location.GeoFenceManager
+import com.niupitang.service.location.LocationLookup
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -30,11 +24,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import javax.inject.Inject
-import kotlin.coroutines.resume
 
 data class GeoReminderUiState(
     val reminders: List<GeoReminder> = emptyList(),
@@ -53,6 +44,7 @@ class GeoReminderViewModel @Inject constructor(
     private val reminderRepository: GeoReminderRepository,
     private val presetRepository: LocationPresetRepository,
     private val geoFenceManager: GeoFenceManager,
+    private val locationLookup: LocationLookup,
 ) : ViewModel() {
 
     private val permissionTick = MutableStateFlow(0)
@@ -134,80 +126,22 @@ class GeoReminderViewModel @Inject constructor(
             _effects.send(GeoReminderEffect.Message("先允许定位权限"))
             return@launch
         }
-        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
-        val providers = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER,
-        )
-        // 先用缓存位置；很多设备刚开机没有 last known，再主动请求一次单次定位。
-        val cached = providers
-            .mapNotNull { provider -> runCatching { locationManager?.getLastKnownLocation(provider) }.getOrNull() }
-            .maxByOrNull { it.time }
-        val freshCached = cached?.takeIf {
-            System.currentTimeMillis() - it.time < 24 * 60 * 60 * 1000L
-        }
-        val best = freshCached ?: currentLocation(locationManager)
+        val best = locationLookup.currentLocation()
         if (best == null) {
-            _effects.send(GeoReminderEffect.Message("暂时拿不到当前位置；先到户外或稍后再试"))
+            _effects.send(GeoReminderEffect.Message("暂时拿不到当前位置；请确认系统定位已开启，到窗边或稍后再试"))
             return@launch
         }
+        val address = locationLookup.reverseGeocode(best.latitude, best.longitude)
         presetRepository.upsert(
             LocationPreset(
                 name = cleanName,
                 lat = best.latitude,
                 lng = best.longitude,
+                address = address,
                 updatedAt = Instant.now(),
             ),
         )
         _effects.send(GeoReminderEffect.Message("已保存地点「$cleanName」"))
-    }
-
-    private suspend fun currentLocation(manager: LocationManager?): Location? {
-        if (manager == null) return null
-        val provider = when {
-            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            else -> return null
-        }
-        return withTimeoutOrNull(10_000L) {
-            suspendCancellableCoroutine { cont ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val signal = CancellationSignal()
-                    cont.invokeOnCancellation { signal.cancel() }
-                    runCatching {
-                        manager.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
-                            if (cont.isActive) cont.resume(location)
-                        }
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
-                    }
-                } else {
-                    val listener = object : LocationListener {
-                        override fun onLocationChanged(location: Location) {
-                            if (cont.isActive) cont.resume(location)
-                        }
-
-                        @Deprecated("Deprecated in Java")
-                        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-
-                        override fun onProviderEnabled(provider: String) = Unit
-
-                        override fun onProviderDisabled(provider: String) = Unit
-                    }
-                    runCatching {
-                        @Suppress("DEPRECATION")
-                        manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
-                    }
-                    cont.invokeOnCancellation {
-                        @Suppress("DEPRECATION")
-                        manager.removeUpdates(listener)
-                    }
-                }
-            }
-        }
     }
 
     private fun granted(permission: String): Boolean =

@@ -48,7 +48,11 @@ class MockLocationService : Service() {
         job?.cancel()
         job = scope.launch {
             while (isActive) {
-                controller.applyOnce(lat, lng)
+                if (!controller.applyOnce(lat, lng)) {
+                    controller.markServiceStopped()
+                    stopSelf()
+                    break
+                }
                 delay(interval.coerceAtLeast(500L))
             }
         }
@@ -85,7 +89,7 @@ class MockLocationService : Service() {
         private const val EXTRA_LNG = "lng"
         private const val EXTRA_INTERVAL = "interval"
 
-        fun start(context: Context, lat: Double, lng: Double, intervalMs: Long) {
+        fun start(context: Context, lat: Double, lng: Double, intervalMs: Long): Boolean =
             runCatching {
                 ContextCompat.startForegroundService(
                     context,
@@ -94,8 +98,7 @@ class MockLocationService : Service() {
                         .putExtra(EXTRA_LNG, lng)
                         .putExtra(EXTRA_INTERVAL, intervalMs),
                 )
-            }
-        }
+            }.isSuccess
 
         fun stop(context: Context) {
             runCatching { context.stopService(Intent(context, MockLocationService::class.java)) }
