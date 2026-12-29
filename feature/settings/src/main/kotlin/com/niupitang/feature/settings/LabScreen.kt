@@ -6,6 +6,8 @@ import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -35,17 +40,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.niupitang.core.common.CoordinateText
 import com.niupitang.core.design.component.SugarCard
 import com.niupitang.core.design.component.SugarChip
+import com.niupitang.core.design.component.SugarChipFlow
 import com.niupitang.core.design.component.SugarConfirmDialog
 import com.niupitang.core.design.component.SugarOutlineButton
 import com.niupitang.core.design.component.SugarPageBackground
@@ -69,18 +79,54 @@ fun LabScreen(
     viewModel: LabViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val placeSearch by viewModel.placeSearch.collectAsStateWithLifecycle()
+    val locating by viewModel.locating.collectAsStateWithLifecycle()
     val colors = LocalSugarColors.current
     val context = LocalContext.current
     var confirmEnable by remember { mutableStateOf(false) }
     var confirmStart by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
+    var showAddPlaceDialog by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var presetName by remember { mutableStateOf("") }
+    var addPlaceQuery by remember { mutableStateOf("") }
+    var addPlaceName by remember { mutableStateOf("") }
+    var addPlaceSelected by remember { mutableStateOf<PlaceCandidate?>(null) }
+    var addPlaceByCoord by remember { mutableStateOf(false) }
+    var addPlaceLat by remember { mutableStateOf("") }
+    var addPlaceLng by remember { mutableStateOf("") }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) confirmStart = true
         else Toast.makeText(context, "没有定位权限，模拟位置服务无法启动", Toast.LENGTH_SHORT).show()
+    }
+    val locatePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.locateReal()
+        else Toast.makeText(context, "没有定位权限，无法获取当前位置", Toast.LENGTH_SHORT).show()
+    }
+
+    fun requestLocate() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.locateReal()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            locatePermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+    }
+
+    LaunchedEffect(state.settings.mockLocationEnabled) {
+        if (!state.settings.mockLocationEnabled || state.located) return@LaunchedEffect
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) viewModel.locateReal()
     }
 
     fun requestStart() {
@@ -160,7 +206,7 @@ fun LabScreen(
                                 )
                                 Spacer(Modifier.size(8.dp))
                                 Text(
-                                    if (state.authorized) "已授权（或开发者选项可用）" else "未完成「选择模拟位置信息应用」",
+                                    if (state.authorized) "已设为模拟位置信息应用" else "未完成「选择模拟位置信息应用」",
                                     color = if (state.authorized) colors.success else colors.alert,
                                     fontSize = 13.sp,
                                     modifier = Modifier.weight(1f),
@@ -193,17 +239,35 @@ fun LabScreen(
                             LabMap(
                                 lat = state.lat,
                                 lng = state.lng,
+                                located = state.located,
                                 onPick = { lat, lng -> viewModel.pick(lat, lng) },
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                "当前：${"%.5f".format(Locale.US, state.lat)}, ${"%.5f".format(Locale.US, state.lng)}",
-                                color = colors.ink,
-                                fontSize = 12.sp,
-                            )
-                            state.address?.let {
-                                Text(it, color = colors.ink2, fontSize = 11.sp, lineHeight = 16.sp)
+                            if (state.located) {
+                                Text(
+                                    "当前模拟位置：${CoordinateText.pair(state.lat, state.lng)}",
+                                    color = colors.ink,
+                                    fontSize = 12.sp,
+                                )
+                                state.address?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, color = colors.ink2, fontSize = 11.sp, lineHeight = 16.sp)
+                                }
+                            } else {
+                                Text(
+                                    "尚未选择位置，点地图、搜索地点，或获取真实当前位置。",
+                                    color = colors.ink2,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            SugarOutlineButton(
+                                text = if (locating) "正在获取当前位置…" else "获取真实当前位置",
+                                onClick = ::requestLocate,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !locating,
+                                icon = SugarIcons.Location,
+                            )
                         }
                     }
                     item {
@@ -258,12 +322,36 @@ fun LabScreen(
                             state.presets.forEach { preset ->
                                 PresetRow(
                                     preset = preset,
+                                    selected = preset.id == state.selectedPresetId,
                                     onUse = { viewModel.usePreset(preset) },
                                     onDelete = { viewModel.deletePreset(preset.id) },
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
-                            SugarOutlineButton("保存当前点到常用地点", { presetName = ""; showPresetDialog = true })
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SugarOutlineButton(
+                                    text = "保存当前点",
+                                    onClick = { presetName = ""; showPresetDialog = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SugarPrimaryButton(
+                                    text = "添加地点",
+                                    onClick = {
+                                        addPlaceQuery = ""
+                                        addPlaceName = ""
+                                        addPlaceSelected = null
+                                        addPlaceByCoord = false
+                                        addPlaceLat = ""
+                                        addPlaceLng = ""
+                                        viewModel.clearPlaceSearch()
+                                        showAddPlaceDialog = true
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                     item {
@@ -306,6 +394,154 @@ fun LabScreen(
             onDismiss = { confirmStart = false },
         )
     }
+    if (showAddPlaceDialog) {
+        val latParsed = addPlaceLat.trim().toDoubleOrNull()
+        val lngParsed = addPlaceLng.trim().toDoubleOrNull()
+        val latValid = latParsed != null && latParsed.isFinite() && latParsed in -90.0..90.0
+        val lngValid = lngParsed != null && lngParsed.isFinite() && lngParsed in -180.0..180.0
+        val coordInputInvalid = addPlaceLat.isNotBlank() && !latValid ||
+            addPlaceLng.isNotBlank() && !lngValid ||
+            (addPlaceLat.isNotBlank() && addPlaceLng.isBlank()) ||
+            (addPlaceLat.isBlank() && addPlaceLng.isNotBlank())
+        val canAdd = if (addPlaceByCoord) latValid && lngValid else addPlaceSelected != null
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {
+                showAddPlaceDialog = false
+                viewModel.clearPlaceSearch()
+            },
+            containerColor = colors.surface,
+            title = { Text("添加常用地点", color = colors.ink, style = SugarText.topTitle) },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SugarChipFlow {
+                        SugarChip("搜索地点", !addPlaceByCoord) { addPlaceByCoord = false }
+                        SugarChip("输入经纬度", addPlaceByCoord) { addPlaceByCoord = true }
+                    }
+                    if (!addPlaceByCoord) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SugarTextField(
+                                value = addPlaceQuery,
+                                onValueChange = { addPlaceQuery = it },
+                                label = "搜索地点",
+                                placeholder = "例：上海虹桥站",
+                                modifier = Modifier.weight(1f),
+                            )
+                            SugarOutlineButton(
+                                text = if (placeSearch.searching) "搜索中" else "搜索",
+                                onClick = { viewModel.searchPlace(addPlaceQuery) },
+                                enabled = !placeSearch.searching,
+                            )
+                        }
+                        placeSearch.message?.let {
+                            Text(it, color = colors.ink2, fontSize = 11.sp, lineHeight = 16.sp)
+                        }
+                        placeSearch.results.forEach { candidate ->
+                            val selected = addPlaceSelected == candidate
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) colors.caramel.copy(alpha = 0.14f)
+                                        else colors.surface2.copy(alpha = 0.6f),
+                                    )
+                                    .clickable {
+                                        addPlaceSelected = candidate
+                                        if (addPlaceName.isBlank()) addPlaceName = candidate.name.orEmpty()
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                            ) {
+                                Text(
+                                    candidate.address,
+                                    color = if (selected) colors.caramel else colors.ink,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    CoordinateText.pair(candidate.lat, candidate.lng),
+                                    color = colors.ink2,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SugarTextField(
+                                value = addPlaceLat,
+                                onValueChange = { addPlaceLat = it },
+                                label = "纬度",
+                                placeholder = "例：31.2304",
+                                modifier = Modifier.weight(1f),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            )
+                            SugarTextField(
+                                value = addPlaceLng,
+                                onValueChange = { addPlaceLng = it },
+                                label = "经度",
+                                placeholder = "例：121.4737",
+                                modifier = Modifier.weight(1f),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            )
+                        }
+                        if (coordInputInvalid) {
+                            Text(
+                                "纬度范围 -90 ~ 90，经度范围 -180 ~ 180",
+                                color = colors.alert,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                            )
+                        } else if (latValid && lngValid) {
+                            Text(
+                                "将添加：${CoordinateText.pair(latParsed!!, lngParsed!!)}",
+                                color = colors.caramel,
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                    SugarTextField(
+                        value = addPlaceName,
+                        onValueChange = { addPlaceName = it },
+                        label = "地点名称（可选）",
+                        placeholder = "例：公司 / 家",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (addPlaceByCoord) {
+                            if (!latValid || !lngValid) return@TextButton
+                            viewModel.addPreset(addPlaceName, null, latParsed!!, lngParsed!!)
+                        } else {
+                            val selected = addPlaceSelected ?: return@TextButton
+                            viewModel.addPreset(addPlaceName, selected.address, selected.lat, selected.lng)
+                        }
+                        showAddPlaceDialog = false
+                        viewModel.clearPlaceSearch()
+                    },
+                    enabled = canAdd,
+                ) {
+                    Text("添加", color = colors.caramel)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAddPlaceDialog = false
+                    viewModel.clearPlaceSearch()
+                }) {
+                    Text("取消", color = colors.ink2)
+                }
+            },
+        )
+    }
     if (showPresetDialog) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showPresetDialog = false },
@@ -333,7 +569,7 @@ fun LabScreen(
 }
 
 @Composable
-private fun LabMap(lat: Double, lng: Double, onPick: (Double, Double) -> Unit) {
+private fun LabMap(lat: Double, lng: Double, located: Boolean, onPick: (Double, Double) -> Unit) {
     val colors = LocalSugarColors.current
     Canvas(
         Modifier
@@ -359,32 +595,80 @@ private fun LabMap(lat: Double, lng: Double, onPick: (Double, Double) -> Unit) {
             drawLine(colors.line.copy(alpha = 0.7f), Offset(0f, stepY * i), Offset(size.width, stepY * i), 1f)
         }
         drawLine(colors.malt.copy(alpha = 0.5f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2f)
-        val px = ((lng + 180.0) / 360.0 * size.width).toFloat()
-        val py = ((85.0 - lat) / 170.0 * size.height).toFloat()
-        drawCircle(colors.caramel.copy(alpha = 0.18f), radius = 22f, center = Offset(px, py))
-        drawCircle(colors.caramel, radius = 7f, center = Offset(px, py))
-        drawCircle(Color.White, radius = 2.5f, center = Offset(px, py))
+        if (located) {
+            val px = ((lng + 180.0) / 360.0 * size.width).toFloat()
+            val py = ((85.0 - lat) / 170.0 * size.height).toFloat()
+            drawCircle(colors.caramel.copy(alpha = 0.18f), radius = 22f, center = Offset(px, py))
+            drawCircle(colors.caramel, radius = 7f, center = Offset(px, py))
+            drawCircle(Color.White, radius = 2.5f, center = Offset(px, py))
+        }
     }
 }
 
 @Composable
-private fun PresetRow(preset: LocationPreset, onUse: () -> Unit, onDelete: () -> Unit) {
+private fun PresetRow(
+    preset: LocationPreset,
+    selected: Boolean,
+    onUse: () -> Unit,
+    onDelete: () -> Unit,
+) {
     val colors = LocalSugarColors.current
-    SugarCard(
-        Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (selected) Modifier.border(1.5.dp, colors.caramel, shape).padding(2.dp)
+                else Modifier,
+            ),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(preset.name, color = colors.ink, fontSize = 14.sp)
-                Text(
-                    "${"%.4f".format(Locale.US, preset.lat)}, ${"%.4f".format(Locale.US, preset.lng)}",
-                    color = colors.ink2,
-                    fontSize = 11.sp,
-                )
+        SugarCard(
+            Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            preset.name,
+                            color = if (selected) colors.caramel else colors.ink,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (selected) {
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                "已选中",
+                                color = colors.surface,
+                                fontSize = 9.sp,
+                                modifier = Modifier
+                                    .background(colors.caramel, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    preset.address?.takeIf { it.isNotBlank() }?.let { address ->
+                        Text(
+                            address,
+                            color = colors.ink,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        CoordinateText.pair(preset.lat, preset.lng),
+                        color = colors.ink2,
+                        fontSize = 11.sp,
+                    )
+                }
+                TextButton(onClick = onUse) {
+                    Text(if (selected) "使用中" else "使用", color = colors.caramel, fontSize = 12.sp)
+                }
+                TextButton(onClick = onDelete) { Text("删除", color = colors.alert, fontSize = 12.sp) }
             }
-            TextButton(onClick = onUse) { Text("使用", color = colors.caramel, fontSize = 12.sp) }
-            TextButton(onClick = onDelete) { Text("删除", color = colors.alert, fontSize = 12.sp) }
         }
     }
 }
