@@ -130,6 +130,18 @@ fun LabScreen(
         if (granted) viewModel.locateReal()
     }
 
+    fun applyCoordinateInput(value: String, isLatField: Boolean) {
+        val pair = parseCoordinatePair(value)
+        if (pair != null) {
+            addPlaceLat = pair.latText
+            addPlaceLng = pair.lngText
+        } else if (isLatField) {
+            addPlaceLat = value
+        } else {
+            addPlaceLng = value
+        }
+    }
+
     fun requestStart() {
         val granted = ContextCompat.checkSelfPermission(
             context,
@@ -479,7 +491,7 @@ fun LabScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SugarTextField(
                                 value = addPlaceLat,
-                                onValueChange = { addPlaceLat = it },
+                                onValueChange = { applyCoordinateInput(it, isLatField = true) },
                                 label = "纬度",
                                 placeholder = "例：31.2304",
                                 modifier = Modifier.weight(1f),
@@ -487,13 +499,19 @@ fun LabScreen(
                             )
                             SugarTextField(
                                 value = addPlaceLng,
-                                onValueChange = { addPlaceLng = it },
+                                onValueChange = { applyCoordinateInput(it, isLatField = false) },
                                 label = "经度",
                                 placeholder = "例：121.4737",
                                 modifier = Modifier.weight(1f),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             )
                         }
+                        Text(
+                            "支持粘贴「经度, 纬度」自动拆分；单独复制一个数值填对应格也可以。",
+                            color = colors.ink2,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                        )
                         GisKitLink()
                         if (coordInputInvalid) {
                             Text(
