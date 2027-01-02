@@ -20,6 +20,8 @@ import com.niupitang.domain.model.SettingsRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.model.isImportantVisibleOn
+import com.niupitang.domain.model.nearestImportant
 import com.niupitang.domain.usecase.CalendarReminderUseCase
 import com.niupitang.domain.usecase.CancelMuteWindowUseCase
 import com.niupitang.domain.usecase.CompleteTaskUseCase
@@ -52,6 +54,8 @@ import javax.inject.Inject
 data class TodayUiState(
     val loading: Boolean = true,
     val nextTask: Task? = null,
+    val nextImportant: Task? = null,
+    val importantIds: Set<Long> = emptySet(),
     val pending: List<Task> = emptyList(),
     val recent: List<Task> = emptyList(),
     val now: Instant = Instant.now(),
@@ -160,8 +164,19 @@ class TodayViewModel @Inject constructor(
             .filter { it.second.isAfter(now) }
             .minByOrNull { it.second }
             ?.first
+        // 重要任务与普通任务共用暂停、请假、节假日规则：不提醒的日子这里也不展示。
+        val importantVisible = active.filter { task ->
+            val ranges = leaves.filter { task.id in it.taskIds }.map { it.startDate..it.endDate }
+            task.isImportantVisibleOn(today, holidays, ranges)
+        }
+        val importantIds = importantVisible.map { it.id }.toSet()
+        val nextImportant = importantVisible.nearestImportant()
         val recent = active
-            .sortedWith(compareBy<Task> { it.state == TaskState.AWAITING_ACK }.reversed().thenBy { it.nextFireAt })
+            .sortedWith(
+                compareBy<Task> { it.id !in importantIds }
+                    .thenBy { if (it.state == TaskState.AWAITING_ACK) 0 else 1 }
+                    .thenBy { it.nextFireAt ?: Instant.MAX },
+            )
             .take(5)
         // 准点率按「一次提醒」去重：同一 expectedAt 只取最早触发，避免催办次数拉低指标。
         val activeIds = active.map { it.id }.toSet()
@@ -200,6 +215,8 @@ class TodayViewModel @Inject constructor(
         TodayUiState(
             loading = false,
             nextTask = next,
+            nextImportant = nextImportant,
+            importantIds = importantIds,
             pending = pending,
             recent = recent,
             now = now,

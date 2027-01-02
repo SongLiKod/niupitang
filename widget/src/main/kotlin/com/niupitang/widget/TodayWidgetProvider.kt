@@ -8,12 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.RemoteViews
+import com.niupitang.domain.model.HolidayRepository
 import com.niupitang.domain.model.LeavePlan
 import com.niupitang.domain.model.LeaveRepository
 import com.niupitang.domain.model.MuteWindowRepository
 import com.niupitang.domain.model.Task
 import com.niupitang.domain.model.TaskRepository
 import com.niupitang.domain.model.TaskState
+import com.niupitang.domain.model.importantDueLabel
+import com.niupitang.domain.model.isImportantVisibleOn
+import com.niupitang.domain.model.nearestImportant
 import com.niupitang.domain.usecase.CompleteTaskUseCase
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -40,6 +44,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
                     entry.taskRepository(),
                     entry.muteWindowRepository(),
                     entry.leaveRepository(),
+                    entry.holidayRepository(),
                     Instant.now(),
                 )
                 val palette = runCatching {
@@ -99,6 +104,14 @@ class TodayWidgetProvider : AppWidgetProvider() {
             )
             if (note != null) {
                 views.setTextViewText(R.id.widget_note, "备注：$note")
+            }
+            val important = state.importantLine?.takeIf { it.isNotBlank() }
+            views.setViewVisibility(
+                R.id.widget_important,
+                if (important != null) android.view.View.VISIBLE else android.view.View.GONE,
+            )
+            if (important != null) {
+                views.setTextViewText(R.id.widget_important, important)
             }
             views.setTextViewText(R.id.widget_time, state.time)
             views.setViewVisibility(
@@ -193,6 +206,7 @@ class TodayWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_title, palette.ink)
             views.setTextColor(R.id.widget_meta, palette.ink2)
             views.setTextColor(R.id.widget_note, palette.ink2)
+            views.setTextColor(R.id.widget_important, palette.caramel)
             views.setTextColor(R.id.widget_countdown_suffix, palette.ink2)
             views.setTextColor(R.id.widget_now, palette.onCaramel)
 
@@ -250,6 +264,7 @@ data class WidgetState(
     val title: String = "今天干净，糖没黏上任何事",
     val meta: String = "新建一件事，到点我会一直催",
     val note: String? = null,
+    val importantLine: String? = null,
     val time: String = "--:--",
     val hasTask: Boolean = false,
     val due: Boolean = false,
@@ -263,6 +278,7 @@ data class WidgetState(
             repo: TaskRepository,
             muteRepo: MuteWindowRepository,
             leaveRepo: LeaveRepository,
+            holidayRepo: HolidayRepository,
             now: Instant,
         ): WidgetState {
             val tasks = repo.getEnabledSyncSafe()
@@ -273,10 +289,29 @@ data class WidgetState(
                 .filter { it.second.isAfter(now) }
                 .minByOrNull { it.second }
                 ?.first
-            val task = pending ?: upcoming ?: return WidgetState()
+            val zone = ZoneId.systemDefault()
+            val today = now.atZone(zone).toLocalDate()
+            val holiday = runCatching {
+                kotlinx.coroutines.runBlocking { holidayRepo.calendar() }
+            }.getOrNull()
+            val leavePlans = runCatching {
+                kotlinx.coroutines.runBlocking { leaveRepo.getAll() }
+            }.getOrDefault(emptyList())
+            // 只显示最近一条重要任务；暂停、请假、节假日不提醒时与其他任务一样隐藏。
+            val importantTask = tasks
+                .filter { task ->
+                    val ranges = leavePlans.filter { task.id in it.taskIds }
+                        .map { it.startDate..it.endDate }
+                    task.isImportantVisibleOn(today, holiday, ranges)
+                }
+                .nearestImportant()
+            val importantLine = importantTask?.let { task ->
+                val due = task.importantDueLabel(now, zone)?.let { " · $it" }.orEmpty()
+                "重要 · ${task.title}$due"
+            }
+            val task = pending ?: upcoming ?: return WidgetState(importantLine = importantLine)
 
             val target = task.nextFireAt
-            val zone = ZoneId.systemDefault()
             val time = if (pending != null) {
                 "现在"
             } else {
@@ -325,6 +360,7 @@ data class WidgetState(
                 title = task.title,
                 meta = meta,
                 note = task.note?.trim()?.takeIf { it.isNotEmpty() },
+                importantLine = importantLine,
                 time = time,
                 hasTask = true,
                 due = due,
@@ -348,6 +384,7 @@ interface WidgetEntryPoint {
     fun settingsRepository(): com.niupitang.domain.model.SettingsRepository
     fun muteWindowRepository(): MuteWindowRepository
     fun leaveRepository(): LeaveRepository
+    fun holidayRepository(): HolidayRepository
     fun completeTask(): CompleteTaskUseCase
 
     companion object {

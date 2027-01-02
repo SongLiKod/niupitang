@@ -81,6 +81,18 @@
         android:textSize="10sp"
         android:visibility="gone" />
 
+    <TextView
+        android:id="@+id/widget_important"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_caramel"
+        android:textSize="10sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/widget_countdown_row"
         android:layout_width="match_parent"

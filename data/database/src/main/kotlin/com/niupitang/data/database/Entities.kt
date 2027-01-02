@@ -20,6 +20,7 @@ data class TaskEntity(
     @ColumnInfo(name = "nag_limit_daily") val nagLimitDaily: Int = 20,
     @ColumnInfo(name = "force_loud") val forceLoud: Boolean = false,
     @ColumnInfo(name = "muted") val muted: Boolean = false,
+    @ColumnInfo(name = "important") val important: Boolean = false,
     @ColumnInfo(name = "fullscreen_style_mode") val fullscreenStyleMode: String = "DEFAULT",
     @ColumnInfo(name = "fullscreen_style_id") val fullscreenStyleId: String? = null,
     @ColumnInfo(name = "fullscreen_random_category") val fullscreenRandomCategory: String? = null,

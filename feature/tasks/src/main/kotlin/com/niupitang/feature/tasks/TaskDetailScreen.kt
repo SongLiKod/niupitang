@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.common.TimeText
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.ImportantBadge
 import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.MascotSugar
 import com.niupitang.core.design.component.SugarCard
@@ -132,6 +135,26 @@ fun TaskDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { DetailHero(task, state.now, state.leaveRange, state.activeMute) }
+                item {
+                    SugarCard(Modifier.padding(horizontal = SugarSpacing.page)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("重要任务", color = colors.ink, fontSize = 15.sp)
+                                Text("常驻首页、每日概览和桌面组件", color = colors.ink2, fontSize = 11.sp)
+                            }
+                            Switch(
+                                checked = task.important,
+                                onCheckedChange = viewModel::setImportant,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = colors.surface,
+                                    checkedTrackColor = colors.caramel,
+                                    uncheckedThumbColor = colors.ink2,
+                                    uncheckedTrackColor = colors.surface2,
+                                ),
+                            )
+                        }
+                    }
+                }
                 item {
                     ReminderReliabilityCard(
                         task.strengthLevel,
@@ -283,6 +306,10 @@ private fun DetailHero(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (task.important) {
+                        ImportantBadge()
+                        Spacer(Modifier.width(6.dp))
+                    }
                     StrengthBadge(task.strengthLevel, alertTint = task.state == TaskState.AWAITING_ACK)
                     Spacer(Modifier.width(8.dp))
                     val today = LocalDate.now()

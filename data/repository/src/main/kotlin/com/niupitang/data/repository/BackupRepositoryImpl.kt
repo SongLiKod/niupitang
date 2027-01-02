@@ -32,6 +32,7 @@ class BackupRepositoryImpl @Inject constructor(
                 id = e.id, title = e.title, note = e.note, enabled = e.enabled,
                 strengthLevel = e.strengthLevel, autoEscalate = e.autoEscalate,
                 nagLimitDaily = e.nagLimitDaily, forceLoud = e.forceLoud, muted = e.muted,
+                important = e.important,
                 fullscreenStyleMode = e.fullscreenStyleMode,
                 fullscreenStyleId = e.fullscreenStyleId,
                 fullscreenRandomCategory = e.fullscreenRandomCategory,
@@ -151,7 +152,7 @@ class BackupRepositoryImpl @Inject constructor(
     private fun BackupTask.toEntity() = com.niupitang.data.database.TaskEntity(
         id = id, title = title, note = note, enabled = enabled, strengthLevel = strengthLevel,
         autoEscalate = autoEscalate, nagLimitDaily = nagLimitDaily, forceLoud = forceLoud,
-        muted = muted,
+        muted = muted, important = important,
         fullscreenStyleMode = fullscreenStyleMode,
         fullscreenStyleId = fullscreenStyleId,
         fullscreenRandomCategory = fullscreenRandomCategory,

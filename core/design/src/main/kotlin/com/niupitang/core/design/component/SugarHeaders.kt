@@ -114,6 +114,21 @@ fun StrengthBadge(level: StrengthLevel, modifier: Modifier = Modifier, alertTint
     }
 }
 
+/** 「重要」标记：小圆点 + 文字；颜色跟随主题强调色。 */
+@Composable
+fun ImportantBadge(modifier: Modifier = Modifier, tint: Color = LocalSugarColors.current.caramel) {
+    Row(
+        modifier
+            .background(tint.copy(alpha = 0.13f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(5.dp).background(tint, RoundedCornerShape(3.dp)))
+        Spacer(Modifier.width(4.dp))
+        Text("重要", color = tint, fontSize = 10.sp)
+    }
+}
+
 /** 吉祥物拉伸倍率映射：L1 1.0 / L2 1.1 / L3 1.3 / L4 1.5。 */
 fun mascotStretchOf(level: StrengthLevel): Float = when (level) {
     StrengthLevel.L1 -> 1.0f

@@ -86,6 +86,10 @@ fun SugarTaskCard(
                                 .taskTitleSharedElement(task.id),
                         )
                         Spacer(Modifier.width(8.dp))
+                        if (task.important) {
+                            ImportantBadge()
+                            Spacer(Modifier.width(4.dp))
+                        }
                         StrengthBadge(task.strengthLevel, alertTint = task.state == TaskState.AWAITING_ACK)
                     }
                     Spacer(Modifier.height(4.dp))

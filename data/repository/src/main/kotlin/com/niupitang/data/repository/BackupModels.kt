@@ -20,6 +20,7 @@ data class BackupTask(
     val nagLimitDaily: Int = 20,
     val forceLoud: Boolean = false,
     val muted: Boolean = false,
+    val important: Boolean = false,
     val fullscreenStyleMode: String = "DEFAULT",
     val fullscreenStyleId: String? = null,
     val fullscreenRandomCategory: String? = null,

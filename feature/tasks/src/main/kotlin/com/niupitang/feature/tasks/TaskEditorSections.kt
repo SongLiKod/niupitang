@@ -71,6 +71,7 @@ enum class DateTarget { START, END }
 
 @Composable
 fun GoalSection(task: Task, update: ((Task) -> Task) -> Unit) {
+    val colors = LocalSugarColors.current
     EditorCard(number = 1, title = "做什么") {
         SugarTextField(
             value = task.title,
@@ -87,6 +88,23 @@ fun GoalSection(task: Task, update: ((Task) -> Task) -> Unit) {
             singleLine = false,
             minLines = 2,
         )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("重要任务", color = colors.ink, fontSize = 15.sp)
+                Text("常驻首页、每日概览和桌面组件", color = colors.ink2, fontSize = 11.sp)
+            }
+            Switch(
+                checked = task.important,
+                onCheckedChange = { checked -> update { it.copy(important = checked) } },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.surface,
+                    checkedTrackColor = colors.caramel,
+                    uncheckedThumbColor = colors.ink2,
+                    uncheckedTrackColor = colors.surface2,
+                ),
+            )
+        }
     }
 }
 

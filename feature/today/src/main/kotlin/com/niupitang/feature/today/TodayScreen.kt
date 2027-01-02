@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.niupitang.core.design.component.AuroraGlassCard
 import com.niupitang.core.design.component.AuroraSyncRing
 import com.niupitang.core.design.component.HoldToComplete
+import com.niupitang.core.design.component.ImportantBadge
 import com.niupitang.core.design.component.TapToComplete
 import com.niupitang.core.design.component.LocalNavCollapsed
 import com.niupitang.core.design.component.MascotSugar
@@ -93,6 +94,7 @@ import com.niupitang.domain.model.CalendarEvent
 import com.niupitang.domain.model.MuteWindow
 import com.niupitang.domain.model.SoundSelection
 import com.niupitang.domain.model.Task
+import com.niupitang.domain.model.importantDueLabel
 import com.niupitang.domain.model.locationLabel
 import com.niupitang.service.alarmcore.BuiltInReminderSounds
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -486,6 +488,16 @@ private fun HeroCountdown(state: TodayUiState, ambientMotionEnabled: Boolean) {
                     .height(66.dp),
             )
         }
+        state.nextImportant?.let { important ->
+            Text(
+                "重要 · ${important.title} · ${important.importantDueLabel(state.now) ?: "待定"}",
+                color = colors.caramel,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Spacer(Modifier.height(8.dp))
         SugarCountdown(
             target = pending?.nextFireAt ?: next?.nextFireAt,
@@ -735,6 +747,10 @@ private fun PendingCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(task.title, style = SugarText.topTitle, color = colors.ink, modifier = Modifier.weight(1f))
+                    if (task.important) {
+                        ImportantBadge()
+                        Spacer(Modifier.width(4.dp))
+                    }
                     com.niupitang.core.design.component.StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = colors.alert, fontSize = 12.sp)
@@ -1018,6 +1034,18 @@ private fun AuroraHeroCard(state: TodayUiState) {
                         letterSpacing = 0.4.sp,
                         maxLines = 1,
                     )
+                    state.nextImportant?.let { important ->
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "重要 · ${important.title} · ${important.importantDueLabel(state.now) ?: "待定"}",
+                            color = AuroraColors.Gold,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -1062,6 +1090,10 @@ private fun AuroraPendingCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (task.important) {
+                        ImportantBadge(tint = AuroraColors.Gold)
+                        Spacer(Modifier.width(4.dp))
+                    }
                     StrengthBadge(task.strengthLevel, alertTint = true)
                 }
                 Text("该${task.title}了，别装没看见", color = AuroraColors.Coral, fontSize = 11.sp)

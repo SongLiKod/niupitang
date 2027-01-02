@@ -55,7 +55,7 @@ sealed interface TaskDetailEffect {
 @HiltViewModel
 class TaskDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    taskRepository: TaskRepository,
+    private val taskRepository: TaskRepository,
     logRepository: ReminderLogRepository,
     leaveRepository: LeaveRepository,
     muteWindowRepository: MuteWindowRepository,
@@ -139,6 +139,14 @@ class TaskDetailViewModel @Inject constructor(
                 "任务不存在，可能已被删除"
         }
         _effects.send(TaskDetailEffect.Message(message))
+    }
+
+    fun setImportant(important: Boolean) = viewModelScope.launch {
+        val task = taskRepository.get(taskId) ?: return@launch
+        taskRepository.update(task.copy(important = important, updatedAt = Instant.now()))
+        _effects.send(
+            TaskDetailEffect.Message(if (important) "已设为重要任务，会常驻首页、每日概览和桌面组件" else "已取消重要任务"),
+        )
     }
 
     fun delete() = viewModelScope.launch {

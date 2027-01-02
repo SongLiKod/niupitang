@@ -55,6 +55,8 @@ data class Task(
     val forceLoud: Boolean = false,
     /** 本条任务单独静音：提醒照常展示但不出声、不振动，完成也不播报。 */
     val muted: Boolean = false,
+    /** 重要任务：常驻首页、每日概览与桌面组件，默认关闭。 */
+    val important: Boolean = false,
     /** 本条任务的全屏样式来源；默认跟随全局。 */
     val fullscreenStyleMode: TaskFullscreenStyleMode = TaskFullscreenStyleMode.DEFAULT,
     /** 指定样式时保存的样式 ID（内置 `builtin:xxx` 或自定义 `custom_xxx`）。 */
